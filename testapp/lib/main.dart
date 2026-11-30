@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -546,6 +547,9 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
   @override
   void initState() {
     super.initState();
+    // Hide Android system bars only while the branded poster is shown so
+    // the top ornament and bottom ornament remain fully visible.
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _entrance = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1100),
@@ -557,6 +561,7 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
     _entrance.forward();
     _navigationTimer = Timer(const Duration(milliseconds: 4200), () {
       if (!mounted) return;
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       Navigator.of(context).pushReplacement(
         PageRouteBuilder<void>(
           transitionDuration: const Duration(milliseconds: 450),
@@ -571,6 +576,7 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
   @override
   void dispose() {
     _navigationTimer?.cancel();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _entrance.dispose();
     super.dispose();
   }
@@ -578,7 +584,7 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF102D4D),
+      backgroundColor: const Color(0xFF0875C9),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final dpr = MediaQuery.of(context).devicePixelRatio;
@@ -592,7 +598,7 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
                   image: true,
                   child: Image.asset(
                     'assets/jak_splash_approved_2x.webp',
-                    fit: BoxFit.contain,
+                    fit: BoxFit.fill,
                     alignment: Alignment.center,
                     cacheWidth: (constraints.maxWidth * dpr)
                         .round()

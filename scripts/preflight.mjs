@@ -787,7 +787,7 @@ check('GPS tests cover sub-second future timestamps and exact custom age boundar
 check('Branded animated splash is the first app screen', app.includes('home: const BrandedSplashGate()'));
 check('Branded splash loads the optimized high-resolution WebP artwork', app.includes("'assets/jak_splash_approved_2x.webp'") && pubspec.includes('assets/jak_splash_approved_2x.webp') && fs.existsSync(path.join(root, 'testapp/assets/jak_splash_approved_2x.webp')) && fs.statSync(path.join(root, 'testapp/assets/jak_splash_approved_2x.webp')).size > 10000);
 check('Branded splash stays visible for a bounded interval before the existing session gate', app.includes('Timer(const Duration(milliseconds: 4200)') && app.includes('const SessionGate()'));
-check('Branded splash animates the single full-screen approved artwork', app.includes('TickerProviderStateMixin') && !app.includes('SingleTickerProviderStateMixin') && app.includes('_entrance.forward()') && app.includes('FadeTransition(') && app.includes('ScaleTransition(') && app.includes('transitionDuration: const Duration(milliseconds: 450)') && (app.match(/Image\.asset\(\s*'assets\/jak_splash_approved_2x\.webp'/g) || []).length === 1);
+check('Branded splash animates the single full-screen approved artwork', app.includes('TickerProviderStateMixin') && !app.includes('SingleTickerProviderStateMixin') && app.includes('_entrance.forward()') && app.includes('FadeTransition(') && app.includes('ScaleTransition(') && app.includes('SystemUiMode.immersiveSticky') && app.includes('SystemUiMode.edgeToEdge') && app.includes('transitionDuration: const Duration(milliseconds: 450)') && (app.match(/Image\.asset\(\s*'assets\/jak_splash_approved_2x\.webp'/g) || []).length === 1);
 check('Branded splash cancels its navigation timer on dispose', app.includes('_navigationTimer?.cancel();'));
 check('Branded splash guards navigation after widget disposal', app.includes('if (!mounted) return;'));
 check('Branded splash exposes an accessible semantic brand label', app.includes("label: 'ЖОЛ АМАН КЕНЧИ Такси'"));
@@ -824,7 +824,7 @@ check('Passenger pickup instructions are highlighted with a location icon', app.
 check('Passenger destination field has a flag icon and branded focus border', app.includes('Icons.flag_rounded') && app.includes('focusedBorder: OutlineInputBorder'));
 check('Passenger order action is a large taxi button with branded colors', app.includes('ElevatedButton.icon(') && app.includes('minimumSize: const Size.fromHeight(60)') && app.includes('ВЫЗВАТЬ МАШИНУ'));
 check('Passenger count controls are grouped in a readable surface', app.includes('Icons.people_alt_rounded') && app.includes('Пассажиры: '));
-check('Widget test covers the complete contained taxi splash and bottom loading animation', read('testapp/test/widget_test.dart').includes('shows one complete approved taxi artwork without duplicate layers'));
+check('Widget test covers the complete full-screen taxi splash without duplicate layers', read('testapp/test/widget_test.dart').includes('shows one complete approved taxi artwork without duplicate layers'));
 
 
 check('Language switch offers Russian and Kyrgyz', localization.includes("DropdownMenuItem(value: 'ru', child: Text('Русский'))") && localization.includes("DropdownMenuItem(value: 'ky', child: Text('Кыргызча'))"));
