@@ -785,13 +785,13 @@ check('GPS tests cover sub-second future timestamps and exact custom age boundar
 
 
 check('Branded animated splash is the first app screen', app.includes('home: const BrandedSplashGate()'));
-check('Branded splash loads the optimized high-resolution WebP artwork', app.includes("'assets/jak_splash_optimized.webp'") && pubspec.includes('assets/jak_splash_optimized.webp') && fs.existsSync(path.join(root, 'testapp/assets/jak_splash_optimized.webp')) && fs.statSync(path.join(root, 'testapp/assets/jak_splash_optimized.webp')).size > 10000);
+check('Branded splash loads the optimized high-resolution WebP artwork', app.includes("'assets/jak_splash_approved_2x.webp'") && pubspec.includes('assets/jak_splash_approved_2x.webp') && fs.existsSync(path.join(root, 'testapp/assets/jak_splash_approved_2x.webp')) && fs.statSync(path.join(root, 'testapp/assets/jak_splash_approved_2x.webp')).size > 10000);
 check('Branded splash stays visible for a bounded interval before the existing session gate', app.includes('Timer(const Duration(milliseconds: 4200)') && app.includes('const SessionGate()'));
 check('Branded splash animates its logo entrance and fades into the app', app.includes('TickerProviderStateMixin') && !app.includes('SingleTickerProviderStateMixin') && app.includes('_entrance.forward()') && app.includes('FadeTransition(') && app.includes('ScaleTransition(') && app.includes('CircularProgressIndicator(') && app.includes('transitionDuration: const Duration(milliseconds: 450)'));
 check('Branded splash cancels its navigation timer on dispose', app.includes('_navigationTimer?.cancel();'));
 check('Branded splash guards navigation after widget disposal', app.includes('if (!mounted) return;'));
 check('Branded splash exposes an accessible semantic brand label', app.includes("label: 'ЖОЛ АМАН КЕНЧИ Такси'"));
-check('Branded splash extends the same photo into top and bottom bands while keeping the central image contained', app.includes('fit: BoxFit.cover') && app.includes('fit: BoxFit.contain') && app.includes('opacity: 0.52') && app.includes("assets/jak_splash_optimized.webp"));
+check('Branded splash extends the same photo into top and bottom bands while keeping the central image contained', app.includes('fit: BoxFit.cover') && app.includes('fit: BoxFit.contain') && app.includes('opacity: 0.52') && app.includes("assets/jak_splash_approved_2x.webp"));
 check('Branded splash decodes raster artwork near device pixel width', app.includes('Image.asset(') && app.includes('cacheWidth:') && app.includes('.clamp(1, 1440)'));
 check('Driver and dispatcher sections use the requested green header palette', app.includes('backgroundColor: const Color(0xFF087A42)') && app.includes('foregroundColor: Colors.white'));
 check('Passenger order action uses a gold button with dark text', app.includes('backgroundColor: const Color(0xFFFFD400)') && app.includes('foregroundColor: const Color(0xFF171717)'));
