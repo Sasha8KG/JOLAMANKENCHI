@@ -1085,6 +1085,33 @@ export default {
           message: "Заказ убран из открытого списка. Запись сохранена в базе." });
       }
 
+      if (url.pathname === "/dispatcher/orders/reject-driver" && request.method === "POST") {
+        await requireDispatcher(request, env);
+        const b = await readJsonObject(request);
+        if (!b) return response({ status: "error", message: "Переданы неверные данные запроса." }, 400);
+        const orderId = typeof b.order_id === "string" ? b.order_id.trim() : "";
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(orderId))
+          return response({ status: "error", message: "Укажите корректный номер заказа." }, 400);
+        const order = await env.DB.prepare("SELECT assigned_driver_uid,status FROM orders WHERE id=? LIMIT 1").bind(orderId).first();
+        if (!order || order.status !== "driver_assigned" || !order.assigned_driver_uid)
+          return response({ status: "error", message: "Снять можно только заказ, принятый водителем, который ещё не отметил прибытие. Обновите список." }, 409);
+        const driverUid = String(order.assigned_driver_uid);
+        const results = await env.DB.batch([
+          env.DB.prepare(`UPDATE orders SET status='new', assigned_driver_uid=NULL,
+            assigned_at=NULL, response_deadline=NULL
+            WHERE id=? AND status='driver_assigned' AND assigned_driver_uid=?
+              AND NOT EXISTS (SELECT 1 FROM trip_finances WHERE order_id=orders.id)`)
+            .bind(orderId, driverUid),
+          env.DB.prepare("INSERT OR IGNORE INTO order_refusals (order_id,driver_uid,refused_at) VALUES (?,?,unixepoch())")
+            .bind(orderId, driverUid),
+          env.DB.prepare("DELETE FROM order_responses WHERE order_id=?").bind(orderId)
+        ]);
+        if (Number(results?.[0]?.meta?.changes || 0) !== 1)
+          return response({ status: "error", message: "Заказ уже изменился или поездка закрыта. Ничего не изменено." }, 409);
+        return response({ status: "ok", reopened: true, order_id: orderId, driver_uid: driverUid,
+          message: "Заказ возвращён в открытый список, водитель освобождён." });
+      }
+
       if (url.pathname === "/dispatcher/phones" && request.method === "POST") {
         await requireDispatcher(request, env);
         const b = await readJsonObject(request);

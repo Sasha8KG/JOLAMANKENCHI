@@ -2221,7 +2221,12 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
       final data = await WorkerApi.orderStatus(orderId);
       final order = TaxiParkState.activeOrder;
       if (!mounted || order == null || order.id != orderId) return;
-      final status = (data['status'] ?? 'new').toString().trim().toLowerCase();
+      final rawOrder = data['order'];
+      final rawStatus = data['status'] ?? (rawOrder is Map ? rawOrder['status'] : null);
+      if (rawStatus is! String || rawStatus.trim().isEmpty) {
+        throw const FormatException('Сервер не вернул статус заказа. Сохраняем последний подтверждённый статус.');
+      }
+      final status = rawStatus.trim().toLowerCase();
       setState(() {
         if (status == 'new') {
           order.status = 'searching';
@@ -4488,21 +4493,27 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
                 if (_serverAssignedOrders.isNotEmpty) ...[
                   const TaxiLocalizedText(russian: 'ВАШ НАЗНАЧЕННЫЙ ЗАКАЗ', kyrgyz: 'СИЗГЕ ДАЙЫНДАЛГАН БУЙРУТМА', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF087A42))),
                   ..._serverAssignedOrders.map((item) => Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.flag, color: Colors.green),
-                      title: TaxiText((item['destination_address'] ?? 'Пункт назначения не указан').toString()),
-                      subtitle: TaxiText('Подача: ${item['pickup_address'] ?? 'На карте'}\nПассажиров: ${item['passenger_count'] ?? 1} · ${item['payment_method'] ?? ''}\n${_driverRouteLoading ? 'Строим маршрут…' : (_driverApproachRoute != null && _driverRouteOrderId == (item['id'] ?? item['firebase_order_id'] ?? '').toString() ? 'По дорогам: ${_driverApproachRoute!.distanceLabel} · примерно ${_driverApproachRoute!.etaLabel}' : (_driverRouteError ?? 'Маршрут пока не рассчитан'))}'),
-                      trailing: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TextButton.icon(
-                            onPressed: _orderActionIds.contains(_serverOrderId(item)) ? null : () => _completeAssignedOrder(item),
-                            icon: const Icon(Icons.check_circle, color: Colors.green),
-                            label: const TaxiLocalizedText(russian: 'ЗАВЕРШИТЬ ПОЕЗДКУ', kyrgyz: 'САПАРДЫ АЯКТОО', style: TextStyle(color: Colors.green)),
-                          ),
-                        ],
-                      ),
-                    ),
+                    margin: const EdgeInsets.symmetric(vertical: 6), elevation: 2,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    child: Padding(padding: const EdgeInsets.all(14), child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(children: [const Icon(Icons.local_taxi, color: Color(0xFF087A42), size: 23), const SizedBox(width: 8), const Expanded(child: TaxiLocalizedText(russian: 'ЗАКАЗ НАЗНАЧЕН ВАМ', kyrgyz: 'БУЙРУТМА СИЗГЕ ДАЙЫНДАЛДЫ', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF087A42), fontSize: 13)))]),
+                        const SizedBox(height: 8),
+                        TaxiText((item['destination_address'] ?? 'Пункт назначения не указан').toString(), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 5), TaxiText('Подача: ${item['pickup_address'] ?? 'На карте'}'),
+                        TaxiText('Пассажиров: ${item['passenger_count'] ?? 1} · ${item['payment_method'] ?? ''}'),
+                        const SizedBox(height: 5),
+                        TaxiText(_driverRouteLoading ? 'Строим маршрут…' : (_driverApproachRoute != null && _driverRouteOrderId == _serverOrderId(item) ? 'Маршрут: ${_driverApproachRoute!.distanceLabel} · ${_driverApproachRoute!.etaLabel}' : (_driverRouteError ?? 'Маршрут пока не рассчитан')), style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                        const SizedBox(height: 12),
+                        SizedBox(width: double.infinity, child: FilledButton.icon(
+                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF087A42), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                          onPressed: _orderActionIds.contains(_serverOrderId(item)) ? null : () => _completeAssignedOrder(item),
+                          icon: const Icon(Icons.flag_outlined),
+                          label: const TaxiLocalizedText(russian: 'ЗАВЕРШИТЬ ПОЕЗДКУ', kyrgyz: 'САПАРДЫ АЯКТОО', style: TextStyle(fontWeight: FontWeight.w800)),
+                        )),
+                      ],
+                    )),
                   )),
                 ],
                 if (_serverOpenOrders.isNotEmpty) ...[
@@ -4512,15 +4523,20 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
                     final pickup = item['pickup_address'] ?? 'Точка на карте';
                     final destination = item['destination_address'] ?? 'Пункт назначения не указан';
                     return Card(
-                      child: ListTile(
-                        leading: const Icon(Icons.local_taxi, color: Colors.amber),
-                        title: TaxiText(destination.toString()),
-                        subtitle: TaxiText('Подача: $pickup\nПассажиров: ${item['passenger_count'] ?? 1} · ${item['payment_method'] ?? ''} · ${item['tariff_type'] ?? ''}'),
-                        trailing: ElevatedButton(
+                      margin: const EdgeInsets.symmetric(vertical: 6), elevation: 1,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Row(children: [const Icon(Icons.place_outlined, color: Colors.amber), const SizedBox(width: 7), Expanded(child: TaxiText(destination.toString(), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)))]),
+                        const SizedBox(height: 5), TaxiText('Подача: $pickup'),
+                        TaxiText('Пассажиров: ${item['passenger_count'] ?? 1} · ${item['payment_method'] ?? ''} · ${item['tariff_type'] ?? ''}', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                        const SizedBox(height: 10),
+                        SizedBox(width: double.infinity, child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFFD400), foregroundColor: const Color(0xFF202020), padding: const EdgeInsets.symmetric(vertical: 13), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11))),
                           onPressed: _respondingOrderIds.contains(id) ? null : () => _respondToServerOrder(item),
-                          child: TaxiText(_respondingOrderIds.contains(id) ? 'ОЖИДАНИЕ' : 'ПРИНЯТЬ ЗАКАЗ'),
-                        ),
-                      ),
+                          icon: Icon(_respondingOrderIds.contains(id) ? Icons.hourglass_top : Icons.check_circle_outline),
+                          label: TaxiText(_respondingOrderIds.contains(id) ? 'ОЖИДАНИЕ НАЗНАЧЕНИЯ' : 'ПРИНЯТЬ ЗАКАЗ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                        )),
+                      ])),
                     );
                   }),
                 ] else if (_serverAssignedOrders.isEmpty)
@@ -5014,6 +5030,35 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
     }
   }
 
+  Future<void> _rejectDriverAcceptedOrder(Map<String, dynamic> order) async {
+    final orderId = (order['id'] ?? '').toString().trim();
+    final driverName = (order['driver_name'] ?? 'водитель').toString();
+    if (orderId.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const TaxiLocalizedText(russian: 'Снять заказ с водителя?', kyrgyz: 'Айдоочудан буйрутманы кайтарып алуу?'),
+        content: TaxiText('Водитель: $driverName\n\nЗаказ снова станет открытым и появится у других водителей. Прежний водитель не сможет повторно принять этот заказ. Действие доступно только до прибытия водителя и не затрагивает завершённые поездки.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const TaxiLocalizedText(russian: 'НАЗАД', kyrgyz: 'АРТКА')),
+          ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white), onPressed: () => Navigator.pop(ctx, true), child: const TaxiLocalizedText(russian: 'СНЯТЬ ЗАКАЗ', kyrgyz: 'БУЙРУТМАНЫ КАЙТАРУУ')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _working = true);
+    try {
+      await WorkerApi.rejectDriverAcceptedOrder(orderId: orderId);
+      await _load(showLoading: false);
+      if (mounted) _notice('Заказ возвращён в открытый список. Водитель освобождён.');
+    } catch (e) {
+      if (mounted) _notice(e.toString());
+      await _load(showLoading: false);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Future<void> _assign(Map<String, dynamic> order) async {
     final orderId = (order['id'] ?? '').toString().trim();
     if (orderId.isEmpty || orderId.length > 128) {
@@ -5463,6 +5508,7 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
     final pending = _drivers.where((d) => (d['review_status'] ?? 'pending').toString() == 'pending' && !(d['approved'] == true || d['approved'] == 1 || d['approved'].toString() == '1')).toList();
     final rejected = _drivers.where((d) => d['review_status'] == 'rejected').toList();
     final activeOrders = _orders.where((o) => o['status'] == 'new').toList();
+    final driverAcceptedOrders = _orders.where((o) => o['status'] == 'driver_assigned' && (o['assigned_driver_uid'] ?? '').toString().isNotEmpty).toList();
     final closedToday = _closedShifts.where((row) => row['shift_date'] == _businessDate).toList();
     final todayGross = _sumField(_earnings, 'earned_som') + _sumField(closedToday, 'gross_earnings_som');
     final todayDriverShare = _sumField(_earnings, 'driver_share_som') + _sumField(closedToday, 'driver_share_som');
@@ -5728,6 +5774,26 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                       ],
                     ),
                   ])))),
+                _sectionTitle('Заказы, принятые водителями', Icons.assignment_turned_in_outlined),
+                if (driverAcceptedOrders.isEmpty)
+                  const TaxiLocalizedText(russian: 'Нет заказов, ожидающих выполнения водителем.', kyrgyz: 'Айдоочу аткарууну күтүп жаткан буйрутмалар жок.'),
+                ...driverAcceptedOrders.map((o) => Card(
+                  margin: const EdgeInsets.symmetric(vertical: 5),
+                  child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    TaxiText('Заказ №${o['id'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 5),
+                    TaxiText('Водитель: ${o['driver_name'] ?? 'Неизвестен'} · ${o['driver_car_number'] ?? ''}'),
+                    TaxiText('Откуда: ${o['pickup_address'] ?? 'Точка на карте'}'),
+                    TaxiText('Куда: ${o['destination_address'] ?? 'Не указано'}'),
+                    const SizedBox(height: 8),
+                    SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: Colors.red, side: const BorderSide(color: Colors.redAccent), padding: const EdgeInsets.symmetric(vertical: 12)),
+                      onPressed: _working ? null : () => _rejectDriverAcceptedOrder(o),
+                      icon: const Icon(Icons.undo),
+                      label: const TaxiLocalizedText(russian: 'ОТКЛОНИТЬ ПРИНЯТИЕ И ВЕРНУТЬ В ОТКРЫТЫЕ', kyrgyz: 'КАЙТАРЫП, АЧЫК БУЙРУТМАЛАРГА КОШУУ'),
+                    )),
+                  ])),
+                )),
                 _sectionTitle('Финансовый итог за сегодня · $_businessDate', Icons.account_balance_wallet_outlined),
                 Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start, children: [

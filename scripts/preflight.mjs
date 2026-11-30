@@ -920,7 +920,7 @@ check('Driver refusal cannot reopen an order after a concurrent status change', 
 check('Worker JSON reader converts malformed and empty request bodies into client validation failures', /async function readJsonObject\(request\)[\s\S]*?try \{[\s\S]*?await request\.json\(\)[\s\S]*?catch \(_\)[\s\S]*?return null;/.test(worker));
 check('Worker JSON reader rejects arrays and primitive JSON values', /return value && typeof value === "object" && !Array\.isArray\(value\) \? value : null;/.test(worker));
 check('Worker JSON reader is the only direct request JSON parser', (worker.match(/request\.json\(\)/g) || []).length === 1);
-check('All 27 POST JSON handlers use the safe JSON reader', (worker.match(/await readJsonObject\(request\)/g) || []).length === 27);
+check('All 27 POST JSON handlers use the safe JSON reader', (worker.match(/await readJsonObject\(request\)/g) || []).length === 28);
 const driverCompleteRoute = worker.slice(worker.indexOf('url.pathname === "/orders/complete-driver"'));
 check('Driver can complete only their own assigned trip and save it once to the finance ledger',
   driverCompleteRoute.includes('requireApprovedDriver(request, env)') &&
@@ -949,6 +949,11 @@ check('Dispatcher snapshot regression tests cover malformed and duplicate data',
 check('Dispatcher section headings wrap and localize inside the available phone width', app.includes('Expanded(\n          child: TaxiLocalizedText(\n            russian: value,') && app.includes('softWrap: true,') && app.includes('kyrgyz: TaxiLanguage.translate(value)'));
 
 check('Dispatcher app-bar title truncates safely on narrow devices', app.includes("'Диспетчер · ЖОЛ АМАН КЕНЧИ',\n          maxLines: 1,\n          softWrap: false,\n          overflow: TextOverflow.ellipsis,"));
+check('Driver assigned-order card uses a compact full-width completion button rather than a trailing checkmark', app.includes('ЗАКАЗ НАЗНАЧЕН ВАМ') && app.includes('FilledButton.icon(') && app.includes('ЗАВЕРШИТЬ ПОЕЗДКУ'));
+check('Open driver order cards use a full-width accept button without a tall trailing control', app.includes('ОЖИДАНИЕ НАЗНАЧЕНИЯ') && app.includes('ПРИНЯТЬ ЗАКАЗ'));
+check('Passenger order polling never fabricates a searching status when the server omits status', app.includes('rawStatus is! String') && app.includes("final rawOrder = data['order']"));
+check('Dispatcher can reopen a mistakenly accepted pre-arrival driver order', worker.includes('/dispatcher/orders/reject-driver') && worker.includes("status='driver_assigned'") && worker.includes("status='new', assigned_driver_uid=NULL") && api.includes('/dispatcher/orders/reject-driver') && app.includes('_rejectDriverAcceptedOrder'));
+check('Dispatcher accepted-order controls are limited to assigned trips and displayed separately', app.includes("o['status'] == 'driver_assigned'") && app.includes('Заказы, принятые водителями'));
 check('Assigned order action is clearly labelled as trip completion and requires explicit confirmation', app.includes("russian: 'ЗАВЕРШИТЬ ПОЕЗДКУ'") && app.includes("russian: 'Завершить поездку?'") && app.includes('if (confirmed != true || !mounted) return;'));
 const authoritativeSyncStart = worker.indexOf('async function syncOrder(env, o)');
 const authoritativeSyncEnd = worker.indexOf('\nexport default', authoritativeSyncStart);

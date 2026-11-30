@@ -458,6 +458,11 @@ class WorkerApi {
     });
   }
 
+  static Future<Map<String, dynamic>> rejectDriverAcceptedOrder({required String orderId}) =>
+      _request('/dispatcher/orders/reject-driver', method: 'POST', body: {
+        'order_id': _validatedOrderId(orderId),
+      });
+
   static Future<Map<String, dynamic>> removeOpenOrder({
     required String orderId,
   }) {
