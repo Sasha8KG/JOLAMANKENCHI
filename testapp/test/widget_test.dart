@@ -62,9 +62,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
       expect(scaffold.backgroundColor, const Color(0xFF102D4D));
-      expect(find.byType(Image), findsOneWidget);
+      expect(find.byType(Image), findsNWidgets(2));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      final image = tester.widget<Image>(find.byType(Image));
+      final image = tester.widgetList<Image>(find.byType(Image)).last;
       expect(image.fit, BoxFit.contain);
       expect(find.byWidgetPredicate((widget) =>
           widget is Semantics && widget.properties.label == 'ЖОЛ АМАН КЕНЧИ Такси'),

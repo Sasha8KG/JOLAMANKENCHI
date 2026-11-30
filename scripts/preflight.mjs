@@ -116,7 +116,7 @@ const driverDocumentRuleUses = (storageRules.match(/isDriverDocument\(fileName\)
 check('Firebase Storage exposes only the three approved driver documents', ['license.jpg', 'driver_photo.jpg', 'car_photo.jpg'].every((name) => driverDocumentRule.includes(`'${name}'`)) && driverDocumentRuleUses >= 4);
 check('Worker accepts only exact driver document paths', /const expectedPaths = \[\s*`drivers\/\$\{auth\.user\.localId\}\/license\.jpg`,\s*`drivers\/\$\{auth\.user\.localId\}\/driver_photo\.jpg`,\s*`drivers\/\$\{auth\.user\.localId\}\/car_photo\.jpg`\s*\]/.test(worker) && /paths\.every\(\(value, index\) => value === expectedPaths\[index\]\)/.test(worker));
 check('Android launcher label matches the approved app name', /android:label="«Жол Аман Кенчи» Такси"/.test(manifest));
-check('Android launcher uses the modern gold taxi location emblem', read('testapp/android/app/src/main/res/drawable/ic_launcher_kyrgyz.xml').includes('android:fillColor="#073B32"') && read('testapp/android/app/src/main/res/drawable/ic_launcher_kyrgyz.xml').includes('android:fillColor="#FFC928"') && read('testapp/android/app/src/main/res/drawable/ic_launcher_kyrgyz.xml').includes('M54,15c-17.1'));
+check('Android launcher uses a gold taxi-car emblem on a dark-blue round tile', read('testapp/android/app/src/main/res/drawable/ic_launcher_kyrgyz.xml').includes('android:fillColor="#082B4A"') && read('testapp/android/app/src/main/res/drawable/ic_launcher_kyrgyz.xml').includes('android:fillColor="#FFC928"') && read('testapp/android/app/src/main/AndroidManifest.xml').includes('android:icon="@drawable/ic_launcher_kyrgyz"'));
 
 check('Order snapshot parser rejects partial, duplicate and contradictory responses',
   orderSnapshot.includes("rawOpen is! List || rawAssigned is! List") &&
@@ -791,7 +791,7 @@ check('Branded splash animates its logo entrance and fades into the app', app.in
 check('Branded splash cancels its navigation timer on dispose', app.includes('_navigationTimer?.cancel();'));
 check('Branded splash guards navigation after widget disposal', app.includes('if (!mounted) return;'));
 check('Branded splash exposes an accessible semantic brand label', app.includes("label: 'ЖОЛ АМАН КЕНЧИ Такси'"));
-check('Branded splash shows the complete supplied artwork without a drawn frame', app.includes('backgroundColor: const Color(0xFF102D4D)') && app.includes('fit: BoxFit.contain') && !app.includes('Border.all(color: gold, width: 4)'));
+check('Branded splash extends the same photo into top and bottom bands while keeping the central image contained', app.includes('fit: BoxFit.cover') && app.includes('fit: BoxFit.contain') && app.includes('opacity: 0.52') && app.includes('top and bottom bands'));
 check('Branded splash decodes raster artwork near device pixel width', app.includes('Image.asset(') && app.includes('cacheWidth:') && app.includes('.clamp(1, 1440)'));
 check('Driver and dispatcher sections use the requested green header palette', app.includes('backgroundColor: const Color(0xFF087A42)') && app.includes('foregroundColor: Colors.white'));
 check('Passenger order action uses a gold button with dark text', app.includes('backgroundColor: const Color(0xFFFFD400)') && app.includes('foregroundColor: const Color(0xFF171717)'));

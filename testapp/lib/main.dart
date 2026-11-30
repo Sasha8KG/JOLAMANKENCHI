@@ -590,13 +590,32 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
           return Stack(
             fit: StackFit.expand,
             children: [
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0xFF0875C9), Color(0xFFB9DDF5), Color(0xFF102D4D)],
-                    stops: [0.0, 0.48, 1.0],
+              // Extend the same mountain/road artwork into the unused top
+              // and bottom bands on tall phones. The centered full image stays
+              // unchanged and sharp; this soft cover layer fills the margins.
+              Positioned.fill(
+                child: Opacity(
+                  opacity: 0.52,
+                  child: Image.asset(
+                    'assets/jak_splash_optimized.webp',
+                    fit: BoxFit.cover,
+                    cacheWidth: (maxWidth * dpr).round().clamp(1, 1440).toInt(),
+                  ),
+                ),
+              ),
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0x440875C9),
+                        Color(0x22102D4D),
+                        Color(0xAA102D4D),
+                      ],
+                      stops: [0.0, 0.48, 1.0],
+                    ),
                   ),
                 ),
               ),
