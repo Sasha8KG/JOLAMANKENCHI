@@ -582,91 +582,26 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
       body: LayoutBuilder(
         builder: (context, constraints) {
           final dpr = MediaQuery.of(context).devicePixelRatio;
-          final maxWidth = constraints.maxWidth;
-          final maxHeight = constraints.maxHeight;
-          final imageWidth = (maxHeight * 1199 / 1312).clamp(1.0, maxWidth);
-          final width = imageWidth.toDouble();
-          final height = width * 1312 / 1199;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              // Extend the same mountain/road artwork into the unused top
-              // and bottom bands on tall phones. The centered full image stays
-              // unchanged and sharp; this soft cover layer fills the margins.
-              Positioned.fill(
-                child: Opacity(
-                  opacity: 0.52,
+          return SizedBox.expand(
+            child: FadeTransition(
+              opacity: _fade,
+              child: ScaleTransition(
+                scale: _scale,
+                child: Semantics(
+                  label: 'ЖОЛ АМАН КЕНЧИ Такси',
+                  image: true,
                   child: Image.asset(
                     'assets/jak_splash_approved_2x.webp',
-                    fit: BoxFit.cover,
-                    cacheWidth: (maxWidth * dpr).round().clamp(1, 1440).toInt(),
+                    fit: BoxFit.contain,
+                    alignment: Alignment.center,
+                    cacheWidth: (constraints.maxWidth * dpr)
+                        .round()
+                        .clamp(1, 1440)
+                        .toInt(),
                   ),
                 ),
               ),
-              const Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0x440875C9),
-                        Color(0x22102D4D),
-                        Color(0xAA102D4D),
-                      ],
-                      stops: [0.0, 0.48, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-              Center(
-                child: SizedBox(
-                  width: width,
-                  height: height,
-                  child: FadeTransition(
-                    opacity: _fade,
-                    child: ScaleTransition(
-                      scale: _scale,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Semantics(
-                            label: 'ЖОЛ АМАН КЕНЧИ Такси',
-                            image: true,
-                            child: Image.asset(
-                              'assets/jak_splash_approved_2x.webp',
-                              fit: BoxFit.contain,
-                              cacheWidth: (width * dpr).round().clamp(1, 1440).toInt(),
-                            ),
-                          ),
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            top: height * 0.785,
-                            child: Center(
-                              child: Container(
-                                width: width * 0.085,
-                                height: width * 0.085,
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFF102D4D),
-                                  shape: BoxShape.circle,
-                                ),
-                                padding: EdgeInsets.all(4),
-                                child: const CircularProgressIndicator(
-                                  strokeWidth: 3.5,
-                                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFFC928)),
-                                  backgroundColor: Color(0xFF8995A4),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           );
         },
       ),
@@ -1798,6 +1733,7 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
   bool _tariffsLoaded = false;
   Timer? _orderStatusTimer;
   bool _orderStatusRequestInProgress = false;
+  String? _orderStatusRefreshError;
   RoadRoute? _approachRoute;
   bool _routeLoading = false;
   String? _routeError;
@@ -2349,10 +2285,14 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
       if (assigned != null && assigned.isOnline && order.status == 'accepted') {
         unawaited(_loadApproachRoute(assigned.currentLocation));
       }
-    } on WorkerApiException {
-      // A short network interruption is retried on the next timer tick.
+    } on WorkerApiException catch (e) {
+      // Do not silently present a stale "searching" state as current server data.
+      if (mounted) setState(() => _orderStatusRefreshError = e.message);
     } catch (_) {
-      // Keep the last known order status until the next successful refresh.
+      if (mounted) {
+        setState(() => _orderStatusRefreshError =
+            'Не удалось получить подтверждение сервера. Проверяем соединение и повторяем запрос.');
+      }
     } finally {
       _orderStatusRequestInProgress = false;
     }
@@ -2849,6 +2789,18 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
           const SizedBox(height: 10),
           const TaxiLocalizedText(russian: 'Заказ опубликован. Статус обновляется автоматически.', kyrgyz: 'Буйрутма жарыяланды. Абалы автоматтык түрдө жаңыланат.',
               style: TextStyle(fontSize: 12, color: Colors.black54)),
+          if (_orderStatusRefreshError != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Не удалось подтвердить текущий статус: $_orderStatusRefreshError',
+              style: const TextStyle(fontSize: 12, color: Colors.red),
+            ),
+            TextButton.icon(
+              onPressed: () => unawaited(_refreshOrderStatus(order.id)),
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('ПОВТОРИТЬ ПРОВЕРКУ'),
+            ),
+          ],
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: _cancellingOrder ? null : _cancelClientOrder,
