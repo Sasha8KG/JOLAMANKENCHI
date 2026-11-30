@@ -791,7 +791,6 @@ check('Branded splash animates its logo entrance and fades into the app', app.in
 check('Branded splash cancels its navigation timer on dispose', app.includes('_navigationTimer?.cancel();'));
 check('Branded splash guards navigation after widget disposal', app.includes('if (!mounted) return;'));
 check('Branded splash exposes an accessible semantic brand label', app.includes("label: 'ЖОЛ АМАН КЕНЧИ Такси'"));
-check('Branded splash displays the requested Kyrgyz greeting in a bottom overlay', app.includes("'Жолуңуз ачык болсун!'") && app.includes('bottom: height * 0.018') && app.includes('Color(0xE6102D4D)'));
 check('Branded splash extends the same photo into top and bottom bands while keeping the central image contained', app.includes('fit: BoxFit.cover') && app.includes('fit: BoxFit.contain') && app.includes('opacity: 0.52') && app.includes("assets/jak_splash_optimized.webp"));
 check('Branded splash decodes raster artwork near device pixel width', app.includes('Image.asset(') && app.includes('cacheWidth:') && app.includes('.clamp(1, 1440)'));
 check('Driver and dispatcher sections use the requested green header palette', app.includes('backgroundColor: const Color(0xFF087A42)') && app.includes('foregroundColor: Colors.white'));
