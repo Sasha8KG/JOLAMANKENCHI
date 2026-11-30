@@ -56,14 +56,14 @@ void main() {
   });
 
   group('Branded splash screen', () {
-    testWidgets('shows complete contained taxi artwork and bottom loading animation', (tester) async {
+    testWidgets('shows one complete approved taxi artwork without duplicate layers', (tester) async {
       await tester.pumpWidget(const MaterialApp(home: BrandedSplashGate()));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
       expect(scaffold.backgroundColor, const Color(0xFF102D4D));
-      expect(find.byType(Image), findsNWidgets(2));
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       final image = tester.widgetList<Image>(find.byType(Image)).last;
       expect(image.fit, BoxFit.contain);
       expect(find.byWidgetPredicate((widget) =>
