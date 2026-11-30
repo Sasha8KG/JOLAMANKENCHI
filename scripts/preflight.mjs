@@ -949,7 +949,7 @@ check('Dispatcher snapshot regression tests cover malformed and duplicate data',
 
 check('Dispatcher section headings wrap and localize inside the available phone width', app.includes('Expanded(\n          child: TaxiLocalizedText(\n            russian: value,') && app.includes('softWrap: true,') && app.includes('kyrgyz: TaxiLanguage.translate(value)'));
 
-check('Dispatcher app-bar title truncates safely on narrow devices', app.includes("'Диспетчер · ЖОЛ АМАН КЕНЧИ',\n          maxLines: 1,\n          softWrap: false,\n          overflow: TextOverflow.ellipsis,"));
+check('Dispatcher app-bar title truncates safely on narrow devices', app.includes("'ЖОЛ АМАН КЕНЧИ такси',\n          maxLines: 1,\n          softWrap: false,\n          overflow: TextOverflow.ellipsis,"));
 check('Driver assigned-order card uses a compact full-width completion button rather than a trailing checkmark', app.includes('ЗАКАЗ НАЗНАЧЕН ВАМ') && app.includes('FilledButton.icon(') && app.includes('ЗАВЕРШИТЬ ПОЕЗДКУ'));
 check('Open driver order cards use a full-width accept button without a tall trailing control', app.includes('ОЖИДАНИЕ НАЗНАЧЕНИЯ') && app.includes('ПРИНЯТЬ ЗАКАЗ'));
 check('Passenger order polling ignores generic API status and reads the nested authoritative order status', app.includes("knownOrderStatuses.contains(normalized)") && app.includes("if (rawOrder is Map) rawOrder['status']") && app.includes("data['statusNow']"));
@@ -1017,7 +1017,7 @@ check('Document transfer uses D1 metadata and does not put image bytes in D1', !
 check('Driver header title truncates safely on compact screens', app.includes("maxLines: 1,\n          softWrap: false,\n          overflow: TextOverflow.ellipsis,"));
 check('Driver order controls remain reachable in a bounded scrollable panel on short screens', app.includes('maxHeight: MediaQuery.sizeOf(context).height * 0.42') && app.includes('child: SingleChildScrollView(\n                child: Column('));
 check('Driver green panel keeps its contrast and identity while using compact padding', app.includes('padding: const EdgeInsets.fromLTRB(12, 10, 12, 10)') && app.includes('Color(0xFF087A42)'));
-check('Dispatcher app bar retains a one-line ellipsized title for narrow screens', app.includes("'Диспетчер · ЖОЛ АМАН КЕНЧИ',\n          maxLines: 1,\n          softWrap: false,\n          overflow: TextOverflow.ellipsis,"));
+check('Dispatcher app bar retains a one-line ellipsized title for narrow screens', app.includes("'ЖОЛ АМАН КЕНЧИ такси',\n          maxLines: 1,\n          softWrap: false,\n          overflow: TextOverflow.ellipsis,"));
 check('Russian and Kyrgyz language selector remains available in driver and dispatcher headers', (app.match(/TaxiLanguageSwitcher\(\)/g) || []).length >= 3);
 check('Language selector exposes both supported language values', localization.includes("DropdownMenuItem(value: 'ru', child: Text('Русский'))") && localization.includes("DropdownMenuItem(value: 'ky', child: Text('Кыргызча'))"));
 check('Language change is reactive and localized text listens to the shared language state', localization.includes('TaxiLanguage.current.value = value') && localization.includes('valueListenable: TaxiLanguage.current') && localization.includes("language == 'ky' ? (kyrgyz ?? TaxiLanguage.translate(russian)) : russian") && localization.includes('static String translate(String russian) {'));
