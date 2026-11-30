@@ -1763,6 +1763,14 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _loadTariffs();
+    // A client screen can be recreated while the active order remains in
+    // TaxiParkState. Restore polling here so it cannot stay on "searching".
+    final activeOrder = TaxiParkState.activeOrder;
+    if (activeOrder != null &&
+        activeOrder.status != 'completed' &&
+        activeOrder.status != 'cancelled') {
+      _startOrderStatusPolling(activeOrder.id);
+    }
     // Determine the passenger pickup point from the phone GPS on entry.
     unawaited(_locateClient(showMessage: false));
     unawaited(_refreshNearbyDrivers());
@@ -2051,16 +2059,7 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
           isByContract: _isByContract,
         );
       });
-      _orderStatusTimer?.cancel();
-      _orderStatusTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-        if (mounted && TaxiParkState.activeOrder?.id == orderId) {
-          // Rebuild even when the network is temporarily unavailable so GPS freshness expires on screen.
-          setState(() {});
-          unawaited(_refreshOrderStatus(orderId));
-        }
-      });
-      // Do not wait for the first five-second timer tick to read the server state.
-      unawaited(_refreshOrderStatus(orderId));
+      _startOrderStatusPolling(orderId);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: TaxiLocalizedText(russian: 'Заказ отправлен на сервер. Водители могут его увидеть.', kyrgyz: 'Буйрутма серверге жөнөтүлдү. Айдоочулар аны көрө алышат.'),
@@ -2180,6 +2179,25 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
     return parsed;
   }
 
+  void _startOrderStatusPolling(String orderId) {
+    _orderStatusTimer?.cancel();
+    final order = TaxiParkState.activeOrder;
+    if (!mounted || order == null || order.id != orderId ||
+        order.status == 'completed' || order.status == 'cancelled') {
+      return;
+    }
+    // Read immediately, then keep the active order synchronized every 5 sec.
+    unawaited(_refreshOrderStatus(orderId));
+    _orderStatusTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || TaxiParkState.activeOrder?.id != orderId) {
+        _orderStatusTimer?.cancel();
+        return;
+      }
+      setState(() {});
+      unawaited(_refreshOrderStatus(orderId));
+    });
+  }
+
   Future<void> _refreshOrderStatus(String orderId) async {
     // Timer ticks must not create overlapping requests on a slow mobile network.
     if (_orderStatusRequestInProgress) return;
@@ -2219,6 +2237,7 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
         throw const FormatException('Сервер не вернул распознанный статус заказа. Сохраняем последний подтверждённый статус.');
       }
       setState(() {
+        _orderStatusRefreshError = null;
         if (status == 'new') {
           order.status = 'searching';
           order.assignedDriver = null;
