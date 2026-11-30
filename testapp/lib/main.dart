@@ -2428,8 +2428,16 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
 
     return PopScope(canPop: false, child: Scaffold(
       appBar: AppBar(
-        title: const TaxiText('ЖОЛ АМАН КЕНЧИ • ТАКСИ',
-          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.2)),
+        automaticallyImplyLeading: false,
+        leading: const SizedBox.shrink(),
+        title: TaxiText(
+          TaxiParkState.currentLoggedInClient?.name.trim().isNotEmpty == true
+              ? TaxiParkState.currentLoggedInClient!.name
+              : 'Пассажир',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.2),
+        ),
         backgroundColor: const Color(0xFFFFD400),
         foregroundColor: const Color(0xFF171717),
         elevation: 3,
@@ -4386,7 +4394,7 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
         automaticallyImplyLeading: false,
         leading: const SizedBox.shrink(),
         title: TaxiText(
-          'Водитель: ${driver?.name ?? ""} (${driver?.fullCarInfo ?? ""})',
+          (driver?.name.trim().isNotEmpty == true) ? driver!.name : 'Водитель',
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.ellipsis,
@@ -4602,6 +4610,7 @@ class DispatcherScreen extends StatefulWidget {
 }
 
 class _DispatcherScreenState extends State<DispatcherScreen> {
+  String? _activeDispatcherWindow;
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _drivers = [];
@@ -5524,6 +5533,15 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
 
   int _sumToday() => _today.fold<int>(0, (sum, row) => sum + ((row['count'] as num?)?.toInt() ?? 0));
 
+  Widget _dispatcherWindowReturnButton() => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: OutlinedButton.icon(
+      onPressed: () => setState(() => _activeDispatcherWindow = null),
+      icon: const Icon(Icons.dashboard_outlined),
+      label: const TaxiText('К ПАНЕЛИ ДИСПЕТЧЕРА'),
+    ),
+  );
+
   Widget _sectionTitle(String value, IconData icon) => Padding(
     padding: const EdgeInsets.only(top: 18, bottom: 8),
     child: Row(
@@ -5556,8 +5574,10 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
     return PopScope(canPop: false, child: Scaffold(
       backgroundColor: const Color(0xFFF6F2E9),
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: const SizedBox.shrink(),
         title: const TaxiText(
-          'Диспетчер · ЖОЛ АМАН КЕНЧИ',
+          'ЖОЛ АМАН КЕНЧИ такси',
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.ellipsis,
@@ -5597,6 +5617,7 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                       IconButton(tooltip: 'Скрыть сообщение', onPressed: () => setState(() => _dispatcherRefreshError = null), icon: const Icon(Icons.close, size: 18)),
                     ]),
                   )),
+                if (_activeDispatcherWindow == null) ...[
                 Card(color: Colors.amber.shade100, child: Padding(
                   padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const TaxiLocalizedText(russian: 'Сводка за сегодня', kyrgyz: 'Бүгүнкү жыйынтык', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
@@ -5640,6 +5661,33 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                       label: const TaxiLocalizedText(russian: 'СОЗДАТЬ ЗАКАЗ ПО ТЕЛЕФОНУ', kyrgyz: 'ТЕЛЕФОН АРКЫЛУУ БУЙРУТМА ТҮЗҮҮ'))),
                   ]))),
 
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF087A42),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                        ),
+                        onPressed: () => setState(() => _activeDispatcherWindow = 'finance'),
+                        icon: const Icon(Icons.account_balance_wallet_outlined),
+                        label: const TaxiText('ФИНАНСОВАЯ ЧАСТЬ ТАКСОПАРКА'),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 15)),
+                        onPressed: () => setState(() => _activeDispatcherWindow = 'drivers'),
+                        icon: const Icon(Icons.groups_outlined),
+                        label: const TaxiText('ВОДИТЕЛИ ТАКСОПАРКА'),
+                      ),
+                    ]),
+                  ),
+                ),
+                ],
+                if (_activeDispatcherWindow == 'drivers') ...[
+                _dispatcherWindowReturnButton(),
                 _sectionTitle('Заявки водителей · ожидают решения', Icons.verified_user),
                 if (pending.isEmpty) const TaxiLocalizedText(russian: 'Нет новых заявок водителей.', kyrgyz: 'Жаңы айдоочу арыздары жок.'),
                 ...pending.map((d) => Card(child: Padding(
@@ -5786,6 +5834,8 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                     ),
                   );
                 }),
+                ],
+                if (_activeDispatcherWindow == null) ...[
                 _sectionTitle('Открытые заказы', Icons.receipt_long),
                 if (activeOrders.isEmpty) const TaxiLocalizedText(russian: 'Нет заказов, ожидающих назначения.', kyrgyz: 'Дайындоону күтүп жаткан буйрутмалар жок.'),
                 ...activeOrders.map((o) => Card(child: Padding(
@@ -5834,6 +5884,9 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                     )),
                   ])),
                 )),
+                ],
+                if (_activeDispatcherWindow == 'finance') ...[
+                _dispatcherWindowReturnButton(),
                 _sectionTitle('Финансовый итог за сегодня · $_businessDate', Icons.account_balance_wallet_outlined),
                 Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -5893,10 +5946,13 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                     ),
                   ),
                 ))),
+                ],
+                if (_activeDispatcherWindow == null) ...[
                 _sectionTitle('Статусы заказов за сегодня', Icons.analytics_outlined),
                 ..._today.map((row) => ListTile(dense: true, title: TaxiText((row['status'] ?? '—').toString()), trailing: TaxiText('${row['count'] ?? 0}'))),
                 const SizedBox(height: 20),
                 const TaxiText('Сумма поездки записывается при её завершении. При закрытии смены процент фиксируется в истории: указанная доля принадлежит водителю, остаток — таксопарку.', style: TextStyle(color: Colors.black54)),
+                ],
               ],
             )),
       floatingActionButton: _working ? const FloatingActionButton(onPressed: null, child: CircularProgressIndicator()) : null,
