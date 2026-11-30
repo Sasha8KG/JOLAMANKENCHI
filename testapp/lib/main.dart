@@ -2426,7 +2426,7 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
     final gpsIsFresh = order?.assignedDriver?.isOnline == true &&
         isGpsTimestampFresh(order?.assignedDriver?.locationUpdatedAt);
 
-    return Scaffold(
+    return PopScope(canPop: false, child: Scaffold(
       appBar: AppBar(
         title: const TaxiText('ЖОЛ АМАН КЕНЧИ • ТАКСИ',
           style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.2)),
@@ -2782,7 +2782,7 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
           ),
         ],
       ),
-    );
+    ));
   }
 
   @override
@@ -3279,7 +3279,13 @@ class _DriverReviewStatusScreenState extends State<DriverReviewStatusScreen> {
     setState(() => _busy = true);
     try {
       await FirebaseService.signOut().timeout(const Duration(seconds: 20));
-      if (mounted) Navigator.popUntil(context, (route) => route.isFirst);
+      TaxiParkState.currentLoggedInDispatcher = null;
+      if (mounted) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
+          (route) => false,
+        );
+      }
     } catch (e) {
       _message('Не удалось выйти из аккаунта: $e');
     } finally {
@@ -4346,7 +4352,12 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
 
       await FirebaseService.signOut().timeout(const Duration(seconds: 20));
       TaxiParkState.currentLoggedInDriver = null;
-      if (mounted) Navigator.popUntil(context, (route) => route.isFirst);
+      if (mounted) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
+          (route) => false,
+        );
+      }
     } catch (e) {
       // If the active-order check itself failed, do not guess that the trip
       // list is empty and do not sign out while the server is unreachable.
@@ -4370,7 +4381,7 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
   Widget build(BuildContext context) {
     final driver = TaxiParkState.currentLoggedInDriver;
 
-    return Scaffold(
+    return PopScope(canPop: false, child: Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leading: const SizedBox.shrink(),
@@ -4579,7 +4590,7 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -5542,7 +5553,7 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
     final todayGross = _sumField(_earnings, 'earned_som') + _sumField(closedToday, 'gross_earnings_som');
     final todayDriverShare = _sumField(_earnings, 'driver_share_som') + _sumField(closedToday, 'driver_share_som');
     final todayParkShare = _sumField(_earnings, 'park_share_som') + _sumField(closedToday, 'park_share_som');
-    return Scaffold(
+    return PopScope(canPop: false, child: Scaffold(
       backgroundColor: const Color(0xFFF6F2E9),
       appBar: AppBar(
         title: const TaxiText(
@@ -5889,6 +5900,6 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
               ],
             )),
       floatingActionButton: _working ? const FloatingActionButton(onPressed: null, child: CircularProgressIndicator()) : null,
-    );
+    ));
   }
 }
