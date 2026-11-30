@@ -660,6 +660,43 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
                               ),
                             ),
                           ),
+                          Positioned(
+                            left: width * 0.10,
+                            right: width * 0.10,
+                            bottom: height * 0.018,
+                            child: Container(
+                              alignment: Alignment.center,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: width * 0.025,
+                                vertical: height * 0.009,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xE6102D4D),
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: const Color(0x99FFC928),
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: Text(
+                                'Жолуңуз ачык болсун!',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: const Color(0xFFFFE18A),
+                                  fontSize: (width * 0.034).clamp(12.0, 18.0),
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.25,
+                                  shadows: const [
+                                    Shadow(
+                                      color: Color(0xAA000000),
+                                      blurRadius: 4,
+                                      offset: Offset(0, 1),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
