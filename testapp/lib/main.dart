@@ -1813,8 +1813,12 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed || !mounted) return;
-    // Re-check GPS on return without overwriting a pickup pin chosen manually.
-    if (TaxiParkState.activeOrder == null) {
+    // Refresh the active order immediately after returning from background.
+    final activeOrder = TaxiParkState.activeOrder;
+    if (activeOrder != null) {
+      unawaited(_refreshOrderStatus(activeOrder.id));
+    } else {
+      // Re-check GPS without overwriting a pickup pin chosen manually.
       unawaited(_locateClient(showMessage: false));
     }
     unawaited(_refreshNearbyDrivers());
@@ -2094,6 +2098,8 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
           unawaited(_refreshOrderStatus(orderId));
         }
       });
+      // Do not wait for the first five-second timer tick to read the server state.
+      unawaited(_refreshOrderStatus(orderId));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: TaxiLocalizedText(russian: 'Заказ отправлен на сервер. Водители могут его увидеть.', kyrgyz: 'Буйрутма серверге жөнөтүлдү. Айдоочулар аны көрө алышат.'),
@@ -2222,11 +2228,35 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
       final order = TaxiParkState.activeOrder;
       if (!mounted || order == null || order.id != orderId) return;
       final rawOrder = data['order'];
-      final rawStatus = data['status'] ?? (rawOrder is Map ? rawOrder['status'] : null);
-      if (rawStatus is! String || rawStatus.trim().isEmpty) {
-        throw const FormatException('Сервер не вернул статус заказа. Сохраняем последний подтверждённый статус.');
+      // Older Worker responses may use top-level "status":"ok" for the API
+      // result and put the real order state only in order.status.
+      const knownOrderStatuses = {
+        'new',
+        'driver_assigned',
+        'arrived',
+        'completed',
+        'cancelled_by_customer',
+        'cancelled_by_driver_no_show',
+        'cancelled_by_dispatcher',
+      };
+      final candidates = <dynamic>[
+        data['status'],
+        if (rawOrder is Map) rawOrder['status'],
+        data['statusNow'],
+      ];
+      String? status;
+      for (final candidate in candidates) {
+        if (candidate is String) {
+          final normalized = candidate.trim().toLowerCase();
+          if (knownOrderStatuses.contains(normalized)) {
+            status = normalized;
+            break;
+          }
+        }
       }
-      final status = rawStatus.trim().toLowerCase();
+      if (status == null) {
+        throw const FormatException('Сервер не вернул распознанный статус заказа. Сохраняем последний подтверждённый статус.');
+      }
       setState(() {
         if (status == 'new') {
           order.status = 'searching';
@@ -2281,7 +2311,9 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
           _routeError = null;
           _routeRetryAfter = null;
           _orderStatusTimer?.cancel();
-        } else if (status == 'cancelled_by_customer') {
+        } else if (status == 'cancelled_by_customer' ||
+            status == 'cancelled_by_driver_no_show' ||
+            status == 'cancelled_by_dispatcher') {
           order.status = 'cancelled';
           order.assignedDriver = null;
           _approachRoute = null;
@@ -2809,16 +2841,17 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
       );
     }
 
-    if (order.status == 'accepted' && order.assignedDriver != null) {
-      final d = order.assignedDriver!;
+    if (order.status == 'accepted') {
+      final d = order.assignedDriver;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const TaxiLocalizedText(russian: 'Машина назначена и едет к вам!', kyrgyz: 'Унаа дайындалды жана сизге келе жатат!',
               style:
                   TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
-          TaxiText('Водитель: ${d.name} (${d.phone})'),
-          TaxiText('Авто: ${d.fullCarInfo}'),
+          if (d != null) TaxiText('Водитель: ${d.name} (${d.phone})'),
+          if (d != null) TaxiText('Авто: ${d.fullCarInfo}'),
+          if (d == null) const TaxiLocalizedText(russian: 'Заказ назначен. Получаем местоположение водителя…', kyrgyz: 'Буйрутма дайындалды. Айдоочунун жайгашкан жери алынууда…'),
           const TaxiText('Синяя линия показывает прямое направление к точке подачи, а не дорожный маршрут.',
               style: TextStyle(fontSize: 11, color: Colors.black54)),
           const SizedBox(height: 8),
@@ -2832,15 +2865,15 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
       );
     }
 
-    if (order.status == 'arrived' && order.assignedDriver != null) {
-      final d = order.assignedDriver!;
+    if (order.status == 'arrived') {
+      final d = order.assignedDriver;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const TaxiText('ВОДИТЕЛЬ ПРИБЫЛ НА МЕСТО ПОДАЧИ',
               style: TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
-          TaxiText('Водитель: ${d.name} (${d.phone})'),
-          TaxiText('Автомобиль: ${d.fullCarInfo}'),
+          if (d != null) TaxiText('Водитель: ${d.name} (${d.phone})'),
+          if (d != null) TaxiText('Автомобиль: ${d.fullCarInfo}'),
         ],
       );
     }
