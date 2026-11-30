@@ -597,7 +597,7 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
                 child: Opacity(
                   opacity: 0.52,
                   child: Image.asset(
-                    'assets/jak_splash_optimized.webp',
+                    'assets/jak_splash_approved_2x.webp',
                     fit: BoxFit.cover,
                     cacheWidth: (maxWidth * dpr).round().clamp(1, 1440).toInt(),
                   ),
@@ -634,7 +634,7 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
                             label: 'ЖОЛ АМАН КЕНЧИ Такси',
                             image: true,
                             child: Image.asset(
-                              'assets/jak_splash_optimized.webp',
+                              'assets/jak_splash_approved_2x.webp',
                               fit: BoxFit.contain,
                               cacheWidth: (width * dpr).round().clamp(1, 1440).toInt(),
                             ),

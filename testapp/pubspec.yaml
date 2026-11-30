@@ -36,4 +36,5 @@ flutter:
     - assets/jak_splash.svg
     - assets/jak_menu_banner.svg
     - assets/jak_splash_optimized.webp
+    - assets/jak_splash_approved_2x.webp
     - assets/jak_main_menu_optimized.webp
