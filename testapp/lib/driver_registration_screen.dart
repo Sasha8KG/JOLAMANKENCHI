@@ -12,7 +12,8 @@ import 'services/taxi_localization.dart';
 /// Отдельный экран регистрации водителя. Не использует вложенный StatefulBuilder
 /// и диалог с Form GlobalKey, чтобы форма не уничтожалась во время загрузки фото.
 class DriverRegistrationScreen extends StatefulWidget {
-  const DriverRegistrationScreen({super.key});
+  final bool reuseAuthenticatedAccount;
+  const DriverRegistrationScreen({super.key, this.reuseAuthenticatedAccount = false});
 
   @override
   State<DriverRegistrationScreen> createState() => _DriverRegistrationScreenState();
@@ -152,21 +153,27 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
         throw const WorkerApiException('Пароль не должен состоять только из пробелов.');
       }
 
-      // Registration must always create a NEW Firebase identity.
-      // Never silently sign into an existing phone account here: otherwise a
-      // second applicant could overwrite the first driver's profile.
-      if (FirebaseAuth.instance.currentUser != null) {
-        await FirebaseService.signOut();
-      }
-      try {
-        await FirebaseService.registerWithPhone(phone: phone, password: password);
-      } on FirebaseAuthException catch (e) {
-        if (e.code == 'email-already-in-use') {
-          throw const WorkerApiException(
-            'Этот номер уже зарегистрирован. Для нового водителя укажите другой номер телефона; вход в существующий аккаунт выполняется отдельно.',
-          );
+      // Normal registration creates a new Firebase identity. A dispatcher-deleted
+      // driver reuses the already authenticated identity so the same phone can
+      // submit a fresh profile without inheriting the previous approval.
+      if (widget.reuseAuthenticatedAccount) {
+        if (FirebaseAuth.instance.currentUser == null) {
+          throw const WorkerApiException('Сессия завершилась. Войдите в удалённый аккаунт водителя и повторите регистрацию.');
         }
-        rethrow;
+      } else {
+        if (FirebaseAuth.instance.currentUser != null) {
+          await FirebaseService.signOut();
+        }
+        try {
+          await FirebaseService.registerWithPhone(phone: phone, password: password);
+        } on FirebaseAuthException catch (e) {
+          if (e.code == 'email-already-in-use') {
+            throw const WorkerApiException(
+              'Этот номер уже зарегистрирован. Для нового водителя укажите другой номер телефона; вход в существующий аккаунт выполняется отдельно.',
+            );
+          }
+          rethrow;
+        }
       }
 
       if (!mounted) return;
