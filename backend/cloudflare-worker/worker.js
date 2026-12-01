@@ -818,7 +818,9 @@ export default {
           return response({ status: "error", message: "Укажите корректный аккаунт клиента." }, 400);
         if (await driverRow(env, uid))
           return response({ status: "error", message: "Аккаунт водителя нельзя удалить из списка клиентов." }, 409);
-        const customer = await env.DB.prepare("SELECT uid FROM client_profiles WHERE uid=?").bind(uid).first();
+        const customer = await env.DB.prepare(
+          "SELECT 1 AS found FROM client_profiles WHERE uid=? UNION ALL SELECT 1 AS found FROM orders WHERE customer_uid=? LIMIT 1"
+        ).bind(uid, uid).first();
         if (!customer) return response({ status: "error", message: "Зарегистрированный клиент не найден." }, 404);
         await env.DB.batch([
           env.DB.prepare("INSERT INTO hidden_clients (uid,hidden_by,hidden_at) VALUES (?,?,unixepoch()) ON CONFLICT(uid) DO UPDATE SET hidden_by=excluded.hidden_by,hidden_at=unixepoch()")
