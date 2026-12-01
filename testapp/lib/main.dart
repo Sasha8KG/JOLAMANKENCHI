@@ -524,6 +524,13 @@ class _SessionGateState extends State<SessionGate> {
         throw const FormatException('Профиль водителя получен в неверном формате');
       }
 
+      // A deleted passenger profile must be registered again before the map opens.
+      final clientStatus = await WorkerApi.clientProfile();
+      if (clientStatus['registered'] != true) {
+        if (mounted) setState(() => _destination = const ClientAuthScreen());
+        return;
+      }
+
       // Restore passenger profile for accounts without a driver/dispatcher role.
       final loginEmail = (user.email ?? '').trim().toLowerCase();
       var passengerPhone = (user.phoneNumber ?? '').trim();
@@ -1615,9 +1622,49 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                   password: password,
                 );
                 final user = credential.user!;
+                final profileStatus = await WorkerApi.clientProfile();
+                var clientName = (user.displayName ?? '').trim();
+                if (profileStatus['registered'] != true) {
+                  final nameController = TextEditingController();
+                  final enteredName = await showDialog<String>(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (dialogContext) => AlertDialog(
+                      title: const TaxiLocalizedText(russian: 'Повторная регистрация', kyrgyz: 'Кайра катталуу'),
+                      content: TextField(
+                        controller: nameController,
+                        maxLength: 80,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(labelText: 'ФИО клиента'),
+                      ),
+                      actions: [
+                        ElevatedButton(
+                          onPressed: () {
+                            final value = nameController.text.trim();
+                            if (value.isNotEmpty) Navigator.pop(dialogContext, value);
+                          },
+                          child: const TaxiLocalizedText(russian: 'Зарегистрироваться', kyrgyz: 'Катталуу'),
+                        ),
+                      ],
+                    ),
+                  );
+                  nameController.dispose();
+                  if (enteredName == null || enteredName.trim().isEmpty) {
+                    await FirebaseService.signOut();
+                    return;
+                  }
+                  clientName = enteredName.trim();
+                  await user.updateDisplayName(clientName);
+                  await WorkerApi.saveClientProfile(name: clientName, phone: phone);
+                } else {
+                  final profile = Map<String, dynamic>.from(profileStatus['profile'] as Map? ?? {});
+                  if ((profile['name'] ?? '').toString().trim().isNotEmpty) {
+                    clientName = profile['name'].toString().trim();
+                  }
+                }
                 final client = ClientModel(
                   id: user.uid,
-                  name: user.displayName ?? 'Клиент',
+                  name: clientName.isEmpty ? 'Клиент' : clientName,
                   phone: phone,
                   pinCode: '',
                 );
@@ -5216,8 +5263,8 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const TaxiLocalizedText(russian: 'Удалить клиента из списка?', kyrgyz: 'Кардарды тизмеден өчүрөсүзбү?'),
         content: const TaxiLocalizedText(
-          russian: 'Клиент исчезнет из списка диспетчера и не сможет оформлять новые заказы. История его прежних поездок сохранится.',
-          kyrgyz: 'Кардар диспетчердин тизмесинен жашырылып, жаңы буйрутма бере албайт. Мурунку сапарларынын тарыхы сакталат.'),
+          russian: 'Профиль клиента и блокировка будут удалены. При следующем входе он заполнит регистрацию заново. История поездок и финансовые записи сохранятся. При активном заказе удаление невозможно.',
+          kyrgyz: 'Кардардын профили жана бөгөтү өчүрүлөт. Кийинки киргенде кайра катталат. Сапарлардын жана каржы жазууларынын тарыхы сакталат. Активдүү буйрутма болсо өчүрүлбөйт.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false),
             child: const TaxiLocalizedText(russian: 'Отмена', kyrgyz: 'Жокко чыгаруу')),
