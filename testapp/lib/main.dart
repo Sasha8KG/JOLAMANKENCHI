@@ -524,6 +524,11 @@ class _SessionGateState extends State<SessionGate> {
         throw const FormatException('Профиль водителя получен в неверном формате');
       }
 
+      if (_isEnabled(access['driverDeleted'])) {
+        if (mounted) setState(() => _destination = const DeletedDriverReRegistrationScreen());
+        return;
+      }
+
       // A deleted passenger profile must be registered again before the map opens.
       final clientStatus = await WorkerApi.clientProfile();
       if (clientStatus['registered'] != true) {
@@ -1526,6 +1531,75 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     );
   }
 
+}
+
+class DeletedDriverReRegistrationScreen extends StatelessWidget {
+  const DeletedDriverReRegistrationScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const TaxiLocalizedText(russian: 'Повторная регистрация водителя', kyrgyz: 'Айдоочунун кайра катталышы'),
+        backgroundColor: Colors.amber,
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.person_add_alt_1, size: 58, color: Colors.amber),
+                const SizedBox(height: 16),
+                const TaxiLocalizedText(
+                  russian: 'Прежний профиль водителя удалён диспетчером. Заполните анкету заново. Старые поездки и финансовая история сохранены, прежнее одобрение не переносится.',
+                  kyrgyz: 'Мурунку айдоочунун профили диспетчер тарабынан өчүрүлдү. Анкетаны кайра толтуруңуз. Эски сапарлар жана каржы тарыхы сакталат, мурунку уруксат кайра берилбейт.',
+                  style: TextStyle(fontSize: 16),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () async {
+                      final submitted = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) => const DriverRegistrationScreen(reuseAuthenticatedAccount: true),
+                        ),
+                      );
+                      if (submitted == true && context.mounted) {
+                        Navigator.of(context).pushAndRemoveUntil(
+                          MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
+                          (route) => false,
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.assignment_ind_outlined),
+                    label: const TaxiLocalizedText(russian: 'ЗАПОЛНИТЬ АНКЕТУ ЗАНОВО', kyrgyz: 'АНКЕТАНЫ КАЙРА ТОЛТУРУУ'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () async {
+                    await FirebaseService.signOut();
+                    if (context.mounted) {
+                      Navigator.of(context).pushAndRemoveUntil(
+                        MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
+                        (route) => false,
+                      );
+                    }
+                  },
+                  child: const TaxiLocalizedText(russian: 'Выйти из аккаунта', kyrgyz: 'Аккаунттан чыгуу'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class ClientAuthScreen extends StatefulWidget {
@@ -4778,8 +4852,6 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
   String? _error;
   List<Map<String, dynamic>> _drivers = [];
   List<Map<String, dynamic>> _clients = [];
-  bool _showClientSearch = false;
-  String _clientSearchQuery = '';
   List<Map<String, dynamic>> _orders = [];
   List<Map<String, dynamic>> _cancellations = [];
   bool _hasMoreCancellations = false;
