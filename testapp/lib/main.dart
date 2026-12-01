@@ -4778,6 +4778,8 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
   String? _error;
   List<Map<String, dynamic>> _drivers = [];
   List<Map<String, dynamic>> _clients = [];
+  bool _showClientSearch = false;
+  String _clientSearchQuery = '';
   List<Map<String, dynamic>> _orders = [];
   List<Map<String, dynamic>> _cancellations = [];
   bool _hasMoreCancellations = false;
@@ -5214,6 +5216,96 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
     } finally {
       if (mounted) setState(() => _working = false);
     }
+  }
+
+  Future<void> _showClientStatusDialog(Map<String, dynamic> client) async {
+    final blocked = client['blocked'] == true;
+    final uid = (client['uid'] ?? '').toString().trim();
+    if (uid.isEmpty || _working) return;
+    final change = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: TaxiText((client['name'] ?? 'Клиент').toString()),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          TaxiText('Телефон: ${client['phone'] ?? '—'}'),
+          const SizedBox(height: 10),
+          Row(children: [
+            const TaxiText('Статус: '),
+            Text(blocked ? 'Заблокирован' : 'Активен',
+              style: TextStyle(fontWeight: FontWeight.bold, color: blocked ? Colors.red : Colors.green)),
+          ]),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, null), child: const TaxiLocalizedText(russian: 'Закрыть', kyrgyz: 'Жабуу')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, !blocked),
+            child: TaxiText(blocked ? 'Разблокировать' : 'Заблокировать'),
+          ),
+        ],
+      ),
+    );
+    if (change != null) await _setClientBlocked(client, change);
+  }
+
+  Future<void> _openClientPhoneSearch() async {
+    final controller = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refreshDialog) {
+          final digits = controller.text.replaceAll(RegExp(r'\\D'), '');
+          final matches = _clients.where((client) {
+            final phone = (client['phone'] ?? '').toString().replaceAll(RegExp(r'\\D'), '');
+            return digits.isEmpty || phone.contains(digits);
+          }).toList();
+          return AlertDialog(
+            title: const TaxiLocalizedText(russian: 'Быстрый поиск клиента', kyrgyz: 'Кардарды тез издөө'),
+            content: SizedBox(
+              width: 420,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    labelText: 'Поиск по номеру телефона',
+                    hintText: 'Например, 0700...',
+                  ),
+                  onChanged: (_) => refreshDialog(() {}),
+                ),
+                const SizedBox(height: 10),
+                Flexible(
+                  child: matches.isEmpty
+                    ? const Padding(padding: EdgeInsets.all(16), child: TaxiText('Клиент с таким номером не найден.'))
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: matches.length,
+                        itemBuilder: (context, index) {
+                          final client = matches[index];
+                          return ListTile(
+                            leading: const Icon(Icons.person_outline),
+                            title: TaxiText((client['name'] ?? 'Клиент').toString()),
+                            subtitle: TaxiText((client['phone'] ?? 'Телефон не указан').toString()),
+                            trailing: Icon(client['blocked'] == true ? Icons.lock : Icons.lock_open),
+                            onTap: () {
+                              Navigator.pop(dialogContext);
+                              _showClientStatusDialog(client);
+                            },
+                          );
+                        },
+                      ),
+                ),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const TaxiLocalizedText(russian: 'Закрыть', kyrgyz: 'Жабуу')),
+            ],
+          );
+        },
+      ),
+    );
+    controller.dispose();
   }
 
   Future<void> _clearSharedRadioChat() async {
@@ -6046,50 +6138,59 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                 ],
                 if (_activeDispatcherWindow == 'clients') ...[
                   _dispatcherWindowReturnButton(),
-                  _sectionTitle('Все зарегистрированные клиенты', Icons.people_alt_outlined),
+                  Row(children: [
+                    Expanded(child: _sectionTitle('Клиенты таксопарка', Icons.people_alt_outlined)),
+                    IconButton(
+                      tooltip: 'Быстрый поиск по телефону',
+                      onPressed: _working ? null : _openClientPhoneSearch,
+                      icon: const Icon(Icons.search, size: 28),
+                    ),
+                  ]),
+                  const SizedBox(height: 8),
                   if (_clients.isEmpty)
                     const TaxiLocalizedText(russian: 'Зарегистрированные клиенты пока не найдены.', kyrgyz: 'Катталган кардарлар азырынча табылган жок.'),
-                  ..._clients.map((client) {
-                    final blocked = client['blocked'] == true;
-                    final uid = (client['uid'] ?? '').toString();
-                    final lastAt = (client['last_order_at'] as num?)?.toInt();
-                    final lastText = lastAt == null || lastAt <= 0 ? '—' :
-                      DateTime.fromMillisecondsSinceEpoch(lastAt * 1000).toLocal().toString().substring(0, 16);
-                    return Card(child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          Icon(blocked ? Icons.person_off_outlined : Icons.person_outline,
-                            color: blocked ? Colors.red : const Color(0xFF087A42)),
-                          const SizedBox(width: 8),
-                          Expanded(child: TaxiText((client['name'] ?? 'Клиент').toString(),
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
-                          if (blocked) const TaxiText('ЗАБЛОКИРОВАН', style: TextStyle(color: Colors.red, fontSize: 11, fontWeight: FontWeight.bold)),
-                        ]),
-                        if ((client['phone'] ?? '').toString().isNotEmpty)
-                          TaxiText('Телефон: ' + client['phone'].toString()),
-                        TaxiText('Заказов: ' + (client['order_count'] ?? 0).toString()),
-                        TaxiText('Последний заказ: ' + lastText),
-                        TaxiText('UID: ' + uid, style: const TextStyle(fontSize: 11, color: Colors.black54)),
-                        if (blocked && (client['blocked_reason'] ?? '').toString().isNotEmpty)
-                          TaxiText('Причина: ' + client['blocked_reason'].toString()),
-                        const SizedBox(height: 8),
-                        SizedBox(width: double.infinity, child: OutlinedButton.icon(
-                          onPressed: _working ? null : () => _setClientBlocked(client, !blocked),
-                          icon: Icon(blocked ? Icons.lock_open : Icons.block),
-                          label: TaxiLocalizedText(
-                            russian: blocked ? 'РАЗБЛОКИРОВАТЬ КЛИЕНТА' : 'ЗАБЛОКИРОВАТЬ КЛИЕНТА',
-                            kyrgyz: blocked ? 'КАРДАРДЫН БӨГӨТҮН АЧУУ' : 'КАРДАРДЫ БӨГӨТТӨӨ'),
-                        )),
-                        const SizedBox(height: 6),
-                        SizedBox(width: double.infinity, child: OutlinedButton.icon(
-                          onPressed: _working ? null : () => _removeClient(client),
-                          icon: const Icon(Icons.delete_outline, color: Colors.red),
-                          label: const TaxiLocalizedText(russian: 'УДАЛИТЬ ИЗ СПИСКА', kyrgyz: 'ТИЗМЕДЕН ӨЧҮРҮҮ'),
-                        )),
-                      ]),
-                    ));
-                  }),
+                  if (_clients.isNotEmpty)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: DataTable(
+                        columnSpacing: 18,
+                        headingRowColor: WidgetStateProperty.all(const Color(0xFFFFF3CD)),
+                        columns: const [
+                          DataColumn(label: Text('№')),
+                          DataColumn(label: Text('ФИО')),
+                          DataColumn(label: Text('Телефон')),
+                          DataColumn(label: Text('Статус')),
+                          DataColumn(label: Text('Действия')),
+                        ],
+                        rows: List<DataRow>.generate(_clients.length, (index) {
+                          final client = _clients[index];
+                          final blocked = client['blocked'] == true;
+                          return DataRow(cells: [
+                            DataCell(Text((index + 1).toString())),
+                            DataCell(ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 170),
+                              child: Text((client['name'] ?? 'Клиент').toString(), overflow: TextOverflow.ellipsis),
+                            )),
+                            DataCell(Text((client['phone'] ?? '—').toString())),
+                            DataCell(Text(blocked ? 'Заблокирован' : 'Активен',
+                              style: TextStyle(color: blocked ? Colors.red : Colors.green, fontWeight: FontWeight.w600))),
+                            DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
+                              IconButton(
+                                tooltip: 'Изменить статус',
+                                onPressed: _working ? null : () => _showClientStatusDialog(client),
+                                icon: Icon(blocked ? Icons.lock_open : Icons.lock_outline,
+                                  color: blocked ? Colors.green : Colors.orange),
+                              ),
+                              IconButton(
+                                tooltip: 'Удалить профиль',
+                                onPressed: _working ? null : () => _removeClient(client),
+                                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                              ),
+                            ])),
+                          ]);
+                        }),
+                      ),
+                    ),
                 ],
                 if (_activeDispatcherWindow == 'drivers') ...[
                 _dispatcherWindowReturnButton(),
