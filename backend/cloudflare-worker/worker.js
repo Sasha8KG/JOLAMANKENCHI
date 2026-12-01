@@ -1146,11 +1146,14 @@ export default {
           FROM drivers d LEFT JOIN driver_documents docs ON docs.driver_uid=d.uid
           WHERE COALESCE(d.dispatcher_hidden,0)=0
           ORDER BY d.approved ASC, d.name ASC`).all();
-        const orders = await env.DB.prepare(`SELECT o.id, o.firebase_order_id, o.customer_phone, o.pickup_address, o.pickup_lat, o.pickup_lng,
+        const orders = await env.DB.prepare(`SELECT o.id, o.firebase_order_id, o.customer_uid, o.customer_phone,
+          p.name AS customer_name, o.pickup_address, o.pickup_lat, o.pickup_lng,
           o.destination_address, o.destination_lat, o.destination_lng, o.passenger_count, o.payment_method,
           o.tariff_type, o.comment, o.status, o.created_at, o.assigned_at, o.assigned_driver_uid,
           d.name AS driver_name, d.car_number AS driver_car_number
-          FROM orders o LEFT JOIN drivers d ON d.uid=o.assigned_driver_uid
+          FROM orders o
+          LEFT JOIN client_profiles p ON p.uid=o.customer_uid
+          LEFT JOIN drivers d ON d.uid=o.assigned_driver_uid
           ORDER BY o.created_at DESC LIMIT 100`).all();
         const todayDate = kgTodayDate();
         const todayBounds = kgDateBounds(todayDate);
@@ -1197,7 +1200,7 @@ export default {
           const phone = String(row.client_phone || '');
           return {
             uid,
-            name: String(row.client_name || (phone ? "Клиент " + phone : "Клиент " + uid.slice(0, 7))),
+            name: String(row.client_name || "Имя не указано"),
             phone,
             order_count: Number(row.order_count || 0),
             last_order_at: Number(row.last_order_at || 0),
