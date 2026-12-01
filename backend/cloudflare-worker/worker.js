@@ -1157,7 +1157,16 @@ export default {
           "LEFT JOIN blocked_clients b ON b.uid=p.uid " +
           "LEFT JOIN hidden_clients h ON h.uid=p.uid " +
           "WHERE h.uid IS NULL GROUP BY p.uid,p.name,p.phone,b.reason,b.created_at,p.updated_at " +
-          "ORDER BY p.updated_at DESC LIMIT 500"
+          "UNION ALL " +
+          "SELECT o.customer_uid AS uid, '' AS client_name, MAX(o.customer_phone) AS client_phone, " +
+          "COUNT(o.id) AS order_count, MAX(o.created_at) AS last_order_at, " +
+          "b.reason AS blocked_reason, b.created_at AS blocked_at, MAX(o.created_at) AS registered_at " +
+          "FROM orders o LEFT JOIN blocked_clients b ON b.uid=o.customer_uid " +
+          "LEFT JOIN hidden_clients h ON h.uid=o.customer_uid " +
+          "WHERE o.customer_uid IS NOT NULL AND TRIM(o.customer_uid)<>'' AND h.uid IS NULL " +
+          "AND NOT EXISTS (SELECT 1 FROM client_profiles p WHERE p.uid=o.customer_uid) " +
+          "GROUP BY o.customer_uid,b.reason,b.created_at " +
+          "ORDER BY registered_at DESC LIMIT 500"
         ).all();
         const clients = (clientRows.results || []).map(row => {
           const uid = String(row.uid || '');
