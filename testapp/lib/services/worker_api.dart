@@ -426,6 +426,9 @@ class WorkerApi {
     });
   }
 
+  static Future<Map<String, dynamic>> clientProfile() =>
+      _request('/clients/profile');
+
   static Future<Map<String, dynamic>> saveClientProfile({
     required String name,
     required String phone,
