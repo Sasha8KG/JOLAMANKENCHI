@@ -6266,192 +6266,154 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                 ],
                 if (_activeDispatcherWindow == 'drivers') ...[
                 _dispatcherWindowReturnButton(),
-                _sectionTitle('Заявки водителей · ожидают решения', Icons.verified_user),
-                if (pending.isEmpty) const TaxiLocalizedText(russian: 'Нет новых заявок водителей.', kyrgyz: 'Жаңы айдоочу арыздары жок.'),
-                ...pending.map((d) => Card(child: Padding(
-                  padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    TaxiText((d['name'] ?? 'Водитель').toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    TaxiText('${d['phone'] ?? ''} · ${d['car_model'] ?? ''} · ${d['car_number'] ?? ''}'),
-                    TaxiText('UID: ${d['uid'] ?? ''}', style: const TextStyle(fontSize: 11, color: Colors.black54)),
-                    Wrap(spacing: 8, children: [
-                      _documentLink('Удостоверение', d['license_url'], driverUid: (d['uid'] ?? '').toString(), documentType: 'license'),
-                      _documentLink('Фото водителя', d['driver_photo_url'], driverUid: (d['uid'] ?? '').toString(), documentType: 'driver_photo'),
-                      _documentLink('Фото авто', d['car_photo_url'], driverUid: (d['uid'] ?? '').toString(), documentType: 'car_photo'),
-                    ]),
-                    if ((d['local_transfer_request_id'] ?? '').toString().isEmpty &&
-                        ((d['license_url'] ?? '').toString().isEmpty ||
-                         (d['driver_photo_url'] ?? '').toString().isEmpty ||
-                         (d['car_photo_url'] ?? '').toString().isEmpty))
-                      const Padding(
-                        padding: EdgeInsets.only(top: 6),
-                        child: TaxiLocalizedText(russian: 'Не все документы загружены. Проверьте заявку перед одобрением.', kyrgyz: 'Бардык документтер жүктөлгөн эмес. Бекитүүдөн мурун арызды текшериңиз.',
-                          style: TextStyle(color: Colors.deepOrange, fontSize: 12)),
-                      ),
-                    if (_documentTransferStates[(d['uid'] ?? '').toString()] != null)
-                      Padding(padding: const EdgeInsets.only(top: 6), child: TaxiText(_documentTransferStates[(d['uid'] ?? '').toString()]!, style: const TextStyle(fontSize: 12, color: Colors.blueGrey))),
-                    SizedBox(width: double.infinity, child: OutlinedButton.icon(
-                      onPressed: _working || _documentTransferSessions.containsKey((d['uid'] ?? '').toString()) ? null : () => _requestDriverDocuments(d),
-                      icon: const Icon(Icons.download_for_offline),
-                      label: const TaxiLocalizedText(russian: 'ЗАПРОСИТЬ ДОКУМЕНТЫ С ТЕЛЕФОНА', kyrgyz: 'ТЕЛЕФОНДОН ДОКУМЕНТТЕРДИ СУРОО'),
-                    )),
-                    Row(children: [
-                      Expanded(child: OutlinedButton.icon(onPressed: _working ? null : () => _review(d, 'rejected'), icon: const Icon(Icons.close, color: Colors.red), label: const TaxiLocalizedText(russian: 'Отклонить', kyrgyz: 'Четке кагуу'))),
-                      const SizedBox(width: 8),
-                      Expanded(child: ElevatedButton.icon(onPressed: _working ? null : () => _review(d, 'approved'), icon: const Icon(Icons.verified), label: const TaxiLocalizedText(russian: 'Одобрить', kyrgyz: 'Бекитүү'))),
-                    ]),
-                  ]),
-                ))),
-                _sectionTitle('Отклонённые заявки · ждут повторной подачи', Icons.assignment_late_outlined),
-                if (rejected.isEmpty) const TaxiLocalizedText(russian: 'Отклонённых заявок нет.', kyrgyz: 'Четке кагылган арыздар жок.'),
-                ...rejected.map((d) => Card(child: Padding(
-                  padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    TaxiText((d['name'] ?? 'Водитель').toString(), style: const TextStyle(fontWeight: FontWeight.bold)),
-                    TaxiText('Причина: ${d['rejection_reason'] ?? 'Не указана'}'),
-                    Wrap(spacing: 8, children: [
-                      _documentLink('Удостоверение', d['license_url'], driverUid: (d['uid'] ?? '').toString(), documentType: 'license'),
-                      _documentLink('Фото водителя', d['driver_photo_url'], driverUid: (d['uid'] ?? '').toString(), documentType: 'driver_photo'),
-                      _documentLink('Фото авто', d['car_photo_url'], driverUid: (d['uid'] ?? '').toString(), documentType: 'car_photo'),
-                    ]),
-                    if (_documentTransferStates[(d['uid'] ?? '').toString()] != null)
-                      Padding(padding: const EdgeInsets.only(top: 6), child: TaxiText(_documentTransferStates[(d['uid'] ?? '').toString()]!)),
-                    SizedBox(width: double.infinity, child: OutlinedButton.icon(
-                      onPressed: _working || _documentTransferSessions.containsKey((d['uid'] ?? '').toString()) ? null : () => _requestDriverDocuments(d),
-                      icon: const Icon(Icons.download_for_offline),
-                      label: const TaxiLocalizedText(russian: 'ЗАПРОСИТЬ ДОКУМЕНТЫ С ТЕЛЕФОНА', kyrgyz: 'ТЕЛЕФОНДОН ДОКУМЕНТТЕРДИ СУРОО'),
-                    )),
-                  ]),
-                ))),
-                _sectionTitle('Все водители', Icons.directions_car),
-                if (_drivers.isEmpty) const TaxiLocalizedText(russian: 'В базе пока нет водителей.', kyrgyz: 'Базада азырынча айдоочулар жок.'),
-                ..._drivers.map((d) {
-                  final approved = d['approved'] == true || d['approved'] == 1 || d['approved'].toString() == '1';
-                  final online = d['online'] == true || d['online'] == 1 || d['online'].toString() == '1';
-                  final reviewStatus = (d['review_status'] ?? 'not_submitted').toString();
-                  final approvalLabel = approved
-                      ? 'Допущен'
-                      : reviewStatus == 'approved'
-                          ? 'Документы одобрены · допуск отключён'
-                          : reviewStatus == 'pending'
-                              ? 'Ожидает проверки документов'
-                              : reviewStatus == 'rejected'
-                                  ? 'Заявка отклонена'
-                                  : 'Не одобрен · документы не отправлены';
-                  return Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(Icons.local_taxi, color: online ? Colors.green : Colors.grey),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    TaxiText((d['name'] ?? 'Водитель').toString(),
-                                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                                    const SizedBox(height: 3),
-                                    TaxiText('${d['car_model'] ?? ''} · ${d['car_number'] ?? ''}'),
-                                    TaxiText('$approvalLabel · ${online ? 'На линии' : 'Не на линии'}'),
-                                    TaxiText('Проверка документов: $reviewStatus',
-                                      style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            alignment: WrapAlignment.end,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: _working ? null : () => _showDriverDetails(d),
-                                icon: const Icon(Icons.badge_outlined, size: 17),
-                                label: const TaxiText('ПОДРОБНЕЕ'),
-                              ),
-                              if (online)
-                                OutlinedButton.icon(
-                                  onPressed: _working ? null : () => _forceDriverOffline(d),
-                                  icon: const Icon(Icons.power_settings_new, size: 17),
-                                  label: const TaxiText('СНЯТЬ С ЛИНИИ'),
-                                ),
-                              if (approved)
-                                OutlinedButton.icon(
-                                  onPressed: _working ? null : () => _approve(d, false),
-                                  icon: const Icon(Icons.block, color: Colors.red),
-                                  label: const TaxiText('ОТКЛЮЧИТЬ ДОПУСК'),
-                                )
-                              else if (reviewStatus == 'approved')
-                                ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.green,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                  ),
-                                  onPressed: _working ? null : () => _approve(d, true),
-                                  icon: const Icon(Icons.check_circle, size: 18),
-                                  label: const TaxiText('ВОССТАНОВИТЬ ДОПУСК'),
-                                )
-                              else
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      reviewStatus == 'pending' ? Icons.hourglass_empty : Icons.warning_amber_rounded,
-                                      color: reviewStatus == 'pending' ? Colors.orange : Colors.redAccent,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    TaxiText(reviewStatus == 'pending' ? 'Ожидает проверки' : 'Нет допуска'),
-                                  ],
-                                ),
-                              OutlinedButton.icon(
-                                onPressed: _working ? null : () => _removeDriver(d),
-                                icon: const Icon(Icons.delete_outline, color: Colors.red, size: 17),
-                                label: const TaxiText('УДАЛИТЬ ИЗ СПИСКА'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                _sectionTitle('Водители таксопарка', Icons.groups_outlined),
+                if (_drivers.isEmpty)
+                  const TaxiLocalizedText(russian: 'В базе пока нет водителей.', kyrgyz: 'Базада азырынча айдоочулар жок.')
+                else
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      columnSpacing: 16,
+                      headingRowColor: MaterialStateProperty.all(const Color(0xFFFFF3CD)),
+                      columns: const [
+                        DataColumn(label: Text('№')),
+                        DataColumn(label: Text('ФИО')),
+                        DataColumn(label: Text('Телефон')),
+                        DataColumn(label: Text('Автомобиль')),
+                        DataColumn(label: Text('Допуск')),
+                        DataColumn(label: Text('На линии')),
+                        DataColumn(label: Text('Документы')),
+                        DataColumn(label: Text('Действия')),
+                      ],
+                      rows: List<DataRow>.generate(_drivers.length, (index) {
+                        final d = _drivers[index];
+                        final uid = (d['uid'] ?? '').toString();
+                        final approved = d['approved'] == true || d['approved'] == 1 || d['approved'].toString() == '1';
+                        final online = d['online'] == true || d['online'] == 1 || d['online'].toString() == '1';
+                        final reviewStatus = (d['review_status'] ?? 'not_submitted').toString();
+                        final hasDocs = ['license_url', 'driver_photo_url', 'car_photo_url']
+                            .any((key) => (d[key] ?? '').toString().trim().isNotEmpty);
+                        final approvalLabel = approved ? 'Одобрен' :
+                            reviewStatus == 'pending' ? 'Ожидает' :
+                            reviewStatus == 'rejected' ? 'Отклонён' : 'Не одобрен';
+                        return DataRow(cells: [
+                          DataCell(Text('${index + 1}')),
+                          DataCell(ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 155),
+                            child: Text((d['name'] ?? '').toString().trim().isEmpty ? 'Имя не указано' : d['name'].toString(),
+                              overflow: TextOverflow.ellipsis, maxLines: 2),
+                          )),
+                          DataCell(Text((d['phone'] ?? '—').toString())),
+                          DataCell(ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 150),
+                            child: Text('${d['car_model'] ?? '—'} · ${d['car_number'] ?? '—'}',
+                              overflow: TextOverflow.ellipsis, maxLines: 2),
+                          )),
+                          DataCell(Text(approvalLabel, style: TextStyle(
+                            color: approved ? Colors.green : reviewStatus == 'rejected' ? Colors.red : Colors.orange,
+                            fontWeight: FontWeight.w600))),
+                          DataCell(Text(online ? 'Да' : 'Нет',
+                            style: TextStyle(color: online ? Colors.green : Colors.grey, fontWeight: FontWeight.w600))),
+                          DataCell(Text(hasDocs ? 'Есть' : 'Нет',
+                            style: TextStyle(color: hasDocs ? Colors.green : Colors.grey))),
+                          DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
+                            IconButton(
+                              tooltip: 'Подробно о водителе',
+                              onPressed: _working ? null : () => _showDriverDetails(d),
+                              icon: const Icon(Icons.badge_outlined),
+                            ),
+                            IconButton(
+                              tooltip: approved ? 'Отключить допуск' : 'Одобрить водителя',
+                              onPressed: _working ? null : () => _approve(d, !approved),
+                              icon: Icon(approved ? Icons.block : Icons.verified,
+                                color: approved ? Colors.red : Colors.green),
+                            ),
+                            IconButton(
+                              tooltip: online ? 'Снять с линии' : 'Водитель не на линии',
+                              onPressed: _working || !online ? null : () => _forceDriverOffline(d),
+                              icon: Icon(Icons.power_settings_new, color: online ? Colors.orange : Colors.grey),
+                            ),
+                            IconButton(
+                              tooltip: 'Удалить водителя',
+                              onPressed: _working ? null : () => _removeDriver(d),
+                              icon: const Icon(Icons.delete_outline, color: Colors.red),
+                            ),
+                          ])),
+                        ]);
+                      }),
                     ),
-                  );
-                }),
+                  ),
+                const SizedBox(height: 8),
+                const TaxiLocalizedText(
+                  russian: 'Документы необязательны для регистрации и одобрения. Решение о допуске принимает диспетчер.',
+                  kyrgyz: 'Катталуу жана бекитүү үчүн документтер милдеттүү эмес. Иштөөгө уруксатты диспетчер чечет.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
                 ],
                 if (_activeDispatcherWindow == null) ...[
                 _sectionTitle('Открытые заказы', Icons.receipt_long),
                 if (activeOrders.isEmpty) const TaxiLocalizedText(russian: 'Нет заказов, ожидающих назначения.', kyrgyz: 'Дайындоону күтүп жаткан буйрутмалар жок.'),
-                ...activeOrders.map((o) => Card(child: Padding(
-                  padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    TaxiText('Заказ №${o['id'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
-                    TaxiText('Откуда: ${o['pickup_address'] ?? 'Точка на карте'}'),
-                    TaxiText('Куда: ${o['destination_address'] ?? 'Не указано'}'),
-                    TaxiText('Пассажиров: ${o['passenger_count'] ?? 1} · Оплата: ${o['payment_method'] ?? '—'}'),
-                    TaxiText('Тариф: ${o['tariff_type'] ?? '—'}'),
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _working ? null : () => _removeOpenOrder(o),
-                          icon: const Icon(Icons.archive_outlined),
-                          label: const TaxiLocalizedText(russian: 'Убрать из списка', kyrgyz: 'Тизмеден алып салуу'),
-                        ),
-                        ElevatedButton.icon(
-                          onPressed: _working ? null : () => _assign(o),
-                          icon: const Icon(Icons.person_add_alt_1),
-                          label: const TaxiLocalizedText(russian: 'Назначить водителя', kyrgyz: 'Айдоочуну дайындоо'),
-                        ),
-                      ],
+                ...activeOrders.map((o) {
+                  final clientName = (o['customer_name'] ?? '').toString().trim();
+                  final clientPhone = (o['customer_phone'] ?? '').toString().trim();
+                  final clientLabel = clientName.isNotEmpty
+                      ? clientName
+                      : ((o['customer_uid'] ?? '').toString().trim().isEmpty
+                          ? 'Заказ по телефону'
+                          : 'Имя клиента не указано');
+                  return Card(
+                    margin: const EdgeInsets.symmetric(vertical: 7),
+                    elevation: 1,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Row(children: [
+                          const Icon(Icons.receipt_long, color: Color(0xFF087A42)),
+                          const SizedBox(width: 8),
+                          Expanded(child: TaxiText('Заказ №${o['id'] ?? ''}',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                          const Text('НОВЫЙ', style: TextStyle(color: Color(0xFF087A42), fontWeight: FontWeight.bold, fontSize: 11)),
+                        ]),
+                        const Divider(height: 18),
+                        TaxiText('Клиент: $clientLabel', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        if (clientPhone.isNotEmpty) TaxiText('Телефон: $clientPhone'),
+                        const SizedBox(height: 7),
+                        TaxiText('Откуда: ${o['pickup_address'] ?? 'Точка на карте'}'),
+                        TaxiText('Куда: ${o['destination_address'] ?? 'Не указано'}'),
+                        const SizedBox(height: 5),
+                        TaxiText('Пассажиров: ${o['passenger_count'] ?? 1} · Оплата: ${o['payment_method'] ?? '—'}'),
+                        TaxiText('Тариф: ${o['tariff_type'] ?? '—'}'),
+                        const SizedBox(height: 12),
+                        Row(children: [
+                          Expanded(child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.red.shade700,
+                              side: BorderSide(color: Colors.red.shade300),
+                              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: _working ? null : () => _removeOpenOrder(o),
+                            icon: const Icon(Icons.archive_outlined, size: 18),
+                            label: const TaxiLocalizedText(russian: 'Убрать', kyrgyz: 'Алып салуу'),
+                          )),
+                          const SizedBox(width: 10),
+                          Expanded(child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFFFD400),
+                              foregroundColor: const Color(0xFF202020),
+                              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: _working ? null : () => _assign(o),
+                            icon: const Icon(Icons.person_add_alt_1, size: 18),
+                            label: const TaxiLocalizedText(russian: 'Назначить', kyrgyz: 'Дайындоо'),
+                          )),
+                        ]),
+                      ]),
                     ),
-                  ])))),
+                  );
+                }),
                 _sectionTitle('Заказы, принятые водителями', Icons.assignment_turned_in_outlined),
                 if (driverAcceptedOrders.isEmpty)
                   const TaxiLocalizedText(russian: 'Нет заказов, ожидающих выполнения водителем.', kyrgyz: 'Айдоочу аткарууну күтүп жаткан буйрутмалар жок.'),
