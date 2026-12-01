@@ -6057,8 +6057,6 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pending = _drivers.where((d) => (d['review_status'] ?? 'pending').toString() == 'pending' && !(d['approved'] == true || d['approved'] == 1 || d['approved'].toString() == '1')).toList();
-    final rejected = _drivers.where((d) => d['review_status'] == 'rejected').toList();
     final activeOrders = _orders.where((o) => o['status'] == 'new').toList();
     final driverAcceptedOrders = _orders.where((o) => o['status'] == 'driver_assigned' && (o['assigned_driver_uid'] ?? '').toString().isNotEmpty).toList();
     final closedToday = _closedShifts.where((row) => row['shift_date'] == _businessDate).toList();
@@ -6287,7 +6285,6 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                       ],
                       rows: List<DataRow>.generate(_drivers.length, (index) {
                         final d = _drivers[index];
-                        final uid = (d['uid'] ?? '').toString();
                         final approved = d['approved'] == true || d['approved'] == 1 || d['approved'].toString() == '1';
                         final online = d['online'] == true || d['online'] == 1 || d['online'].toString() == '1';
                         final reviewStatus = (d['review_status'] ?? 'not_submitted').toString();
