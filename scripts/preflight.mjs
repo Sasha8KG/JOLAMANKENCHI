@@ -1089,17 +1089,30 @@ check('Password changes reauthenticate the current Firebase account before updat
   read('testapp/lib/services/firebase_service.dart').includes('reauthenticateWithCredential(credential)') &&
   read('testapp/lib/services/firebase_service.dart').includes('user.updatePassword(password)') &&
   (app.match(/showChangePasswordDialog\(context\)/g) || []).length === 3);
-check('Dispatcher client list is based on server order history and validates its optional snapshot rows',
-  worker.includes('LEFT JOIN blocked_clients b ON b.uid=o.customer_uid') &&
-  worker.includes('clients, orders: orders.results') &&
-  api.includes("'/dispatcher/clients/block'") &&
+check('Dispatcher client directory is based on registered profiles, including clients with zero orders',
+  worker.includes('LEFT JOIN orders o ON o.customer_uid=p.uid') &&
+  worker.includes('LEFT JOIN hidden_clients h ON h.uid=p.uid') &&
+  worker.includes('FROM client_profiles p') &&
+  api.includes("'/clients/profile'") &&
+  app.includes('_syncRegisteredClientProfile()') &&
   dispatcherSnapshot.includes("_readRows(payload, 'clients', maxClients, 'uid')") &&
   app.includes("_activeDispatcherWindow = 'clients'"));
+check('Dispatcher can safely hide a client, block new orders and preserve previous order history',
+  worker.includes('url.pathname === "/dispatcher/clients/remove"') &&
+  worker.includes('history_preserved: true') &&
+  worker.includes('Удалён диспетчером из списка клиентов') &&
+  api.includes("'/dispatcher/clients/remove'") &&
+  app.includes('_removeClient(client)'));
 check('Blocked clients cannot publish new orders and dispatcher can unblock them',
   worker.includes('SELECT reason FROM blocked_clients WHERE uid=?') &&
   worker.includes('Аккаунт заблокирован диспетчером') &&
   worker.includes('if (b.blocked === false)') &&
   app.includes('_setClientBlocked(client, !blocked)'));
+check('Driver removal endpoint is present in Worker and called by the dispatcher app',
+  worker.includes('url.pathname === "/dispatcher/drivers/remove"') &&
+  worker.includes('history_preserved: true') &&
+  api.includes("'/dispatcher/drivers/remove'") &&
+  app.includes('_removeDriver(d)'));
 check('Driver removal is a safe archive that preserves trip history and refuses active assignments',
   worker.includes('dispatcher_hidden INTEGER NOT NULL DEFAULT 0') &&
   worker.includes('url.pathname === "/dispatcher/drivers/remove"') &&
