@@ -578,12 +578,13 @@ export default {
           env.DB.prepare(`INSERT INTO drivers (uid,name,phone,car_model,car_number,approved,online)
             VALUES (?,?,?,?,?,0,0) ON CONFLICT(uid) DO UPDATE SET
             name=excluded.name, phone=excluded.phone, car_model=excluded.car_model, car_number=excluded.car_number,
-            approved=CASE WHEN drivers.name<>excluded.name OR drivers.phone<>excluded.phone OR
+            approved=CASE WHEN drivers.deleted_at IS NOT NULL OR drivers.name<>excluded.name OR drivers.phone<>excluded.phone OR
               drivers.car_model<>excluded.car_model OR drivers.car_number<>excluded.car_number
               THEN 0 ELSE drivers.approved END,
-            online=CASE WHEN drivers.name<>excluded.name OR drivers.phone<>excluded.phone OR
+            online=CASE WHEN drivers.deleted_at IS NOT NULL OR drivers.name<>excluded.name OR drivers.phone<>excluded.phone OR
               drivers.car_model<>excluded.car_model OR drivers.car_number<>excluded.car_number
-              THEN 0 ELSE drivers.online END`)
+              THEN 0 ELSE drivers.online END,
+            dispatcher_hidden=0,deleted_at=NULL`)
             .bind(auth.user.localId, name, phone, carModel, carNumber)
         ]);
         if (Number(profileResults?.[1]?.meta?.changes || 0) !== 1) {
@@ -883,12 +884,17 @@ export default {
         const activeOrder = await env.DB.prepare("SELECT id FROM orders WHERE assigned_driver_uid=? AND status IN ('driver_assigned','arrived') LIMIT 1").bind(uid).first();
         if (activeOrder) return response({ status: "error", message: "Нельзя удалить водителя с активным заказом. Сначала завершите или отмените поездку." }, 409);
         const results = await env.DB.batch([
-          env.DB.prepare("UPDATE drivers SET approved=0,online=0,dispatcher_hidden=1,updated_at=unixepoch() WHERE uid=? AND COALESCE(dispatcher_hidden,0)=0").bind(uid),
-          env.DB.prepare("DELETE FROM driver_push_tokens WHERE driver_uid=?").bind(uid)
+          env.DB.prepare("DELETE FROM driver_document_receipts WHERE driver_uid=?").bind(uid),
+          env.DB.prepare("DELETE FROM driver_document_transfer_requests WHERE driver_uid=?").bind(uid),
+          env.DB.prepare("DELETE FROM driver_documents WHERE driver_uid=?").bind(uid),
+          env.DB.prepare("DELETE FROM driver_push_tokens WHERE driver_uid=?").bind(uid),
+          env.DB.prepare("DELETE FROM driver_commission_settings WHERE driver_uid=?").bind(uid),
+          env.DB.prepare("UPDATE radio_floor SET holder_uid=NULL,holder_name=NULL,expires_at=0 WHERE holder_uid=?").bind(uid),
+          env.DB.prepare("UPDATE drivers SET name='',phone='',car_model='',car_number='',approved=0,online=0,dispatcher_hidden=1,deleted_at=unixepoch(),updated_at=unixepoch() WHERE uid=? AND deleted_at IS NULL AND COALESCE(dispatcher_hidden,0)=0").bind(uid)
         ]);
         if (Number(results?.[0]?.meta?.changes || 0) !== 1)
           return response({ status: "error", message: "Данные водителя изменились. Обновите список." }, 409);
-        return response({ status: "ok", hidden: true, history_preserved: true });
+        return response({ status: "ok", profile_deleted: true, re_registration_required: true, history_preserved: true });
       }
 
       if (url.pathname === "/drivers/approve" && request.method === "POST") {
