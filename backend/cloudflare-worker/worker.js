@@ -892,7 +892,7 @@ export default {
           env.DB.prepare("UPDATE radio_floor SET holder_uid=NULL,holder_name=NULL,expires_at=0 WHERE holder_uid=?").bind(uid),
           env.DB.prepare("UPDATE drivers SET name='',phone='',car_model='',car_number='',approved=0,online=0,dispatcher_hidden=1,deleted_at=unixepoch(),updated_at=unixepoch() WHERE uid=? AND deleted_at IS NULL AND COALESCE(dispatcher_hidden,0)=0").bind(uid)
         ]);
-        if (Number(results?.[0]?.meta?.changes || 0) !== 1)
+        if (Number(results?.[6]?.meta?.changes || 0) !== 1)
           return response({ status: "error", message: "Данные водителя изменились. Обновите список." }, 409);
         return response({ status: "ok", profile_deleted: true, re_registration_required: true, history_preserved: true });
       }
