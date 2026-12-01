@@ -98,6 +98,12 @@ check('Worker has radio chat endpoint', worker.includes('"/radio/messages"'));
 check('Worker reads LiveKit secret only from environment', /env\.LIVEKIT_API_SECRET/.test(worker) && !/LIVEKIT_API_SECRET\s*=\s*["'][^"']+["']/.test(worker));
 check('Flutter API calls radio endpoints', api.includes("'/radio/token'") && api.includes("'/radio/messages'"));
 check('App includes shared radio UI', app.includes('ОБЩАЯ РАЦИЯ ТАКСОПАРКА'));
+check('Dispatcher can clear the shared text chat without affecting voice radio',
+  worker.includes('url.pathname === "/radio/messages/clear"') &&
+  worker.includes('DELETE FROM radio_messages') &&
+  api.includes("'/radio/messages/clear'") &&
+  app.includes('_clearSharedRadioChat()') &&
+  app.includes('ОЧИСТИТЬ ОБЩИЙ ТЕКСТОВЫЙ ЧАТ'));
 const dispatcherUid = worker.match(/const DISPATCHER_UID = "([^"]+)";/)?.[1];
 const storageDispatcherUids = [...storageRules.matchAll(/'([A-Za-z0-9_-]{20,128})'/g)]
   .map((match) => match[1])
@@ -1133,12 +1139,14 @@ check('Welcome splash keeps a subtle repeating animation until its existing rout
 check('Dispatcher labels added in this batch have Kyrgyz translations',
   ["'КЛИЕНТЫ ТАКСОПАРКА'", "'Все водители'", "'К ПАНЕЛИ ДИСПЕТЧЕРА'", "'ЗАБЛОКИРОВАТЬ КЛИЕНТА'"].every(key => localization.includes(key)));
 
-check('Client display name and Kyrgyz phone are saved with the first published order for dispatcher review',
+check('Client display name and Kyrgyz phone are saved in the registered-client directory',
   app.includes("'customerName': client.name") &&
   app.includes("'customerPhone': client.phone") &&
+  app.includes('_syncRegisteredClientProfile()') &&
+  api.includes("'/clients/profile'") &&
   worker.includes('CREATE TABLE IF NOT EXISTS client_profiles') &&
   worker.includes('INSERT INTO client_profiles') &&
-  worker.includes('LEFT JOIN client_profiles p'));
+  worker.includes('FROM client_profiles p LEFT JOIN orders o'));
 
 for (const item of checks) {
   process.stdout.write(`${item.ok ? 'PASS' : 'FAIL'}  ${item.label}\n`);

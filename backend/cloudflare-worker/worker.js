@@ -1782,6 +1782,16 @@ export default {
         });
       }
 
+      if (url.pathname === "/radio/messages/clear" && request.method === "POST") {
+        const dispatcherAuth = await requireDispatcher(request, env);
+        const result = await env.DB.prepare("DELETE FROM radio_messages").run();
+        return response({
+          status: "ok",
+          cleared: Number(result.meta?.changes || 0),
+          cleared_by: dispatcherAuth.user.localId
+        });
+      }
+
       if (url.pathname === "/radio/messages" && request.method === "GET") {
         await requireRadioMember(request, env);
         const rows = await env.DB.prepare(`SELECT id,sender_uid,sender_name,sender_role,message,created_at

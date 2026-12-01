@@ -5169,6 +5169,45 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
     }
   }
 
+  Future<void> _clearSharedRadioChat() async {
+    if (_working) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const TaxiLocalizedText(
+          russian: 'Очистить общий текстовый чат?',
+          kyrgyz: 'Жалпы тексттик чатты тазалайсызбы?',
+        ),
+        content: const TaxiLocalizedText(
+          russian: 'Все сообщения общего чата будут удалены у диспетчера и водителей. Голосовая рация, заказы и финансовые записи останутся без изменений.',
+          kyrgyz: 'Жалпы чаттагы бардык билдирүүлөр өчүрүлөт. Үн рациясы, буйрутмалар жана каржы жазуулары өзгөрбөйт.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const TaxiLocalizedText(russian: 'Отмена', kyrgyz: 'Жокко чыгаруу'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            child: const TaxiLocalizedText(russian: 'Очистить чат', kyrgyz: 'Чатты тазалоо'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _working = true);
+    try {
+      final result = await WorkerApi.clearRadioMessages();
+      final count = (result['cleared'] as num?)?.toInt() ?? 0;
+      if (mounted) _notice('Общий текстовый чат очищен. Удалено сообщений: $count.');
+    } catch (error) {
+      if (mounted) _notice('Не удалось очистить общий чат: $error');
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Future<void> _removeClient(Map<String, dynamic> client) async {
     final uid = (client['uid'] ?? '').toString().trim();
     if (uid.isEmpty || _working) return;
@@ -5876,6 +5915,22 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                     TaxiText('Водителей в базе: ${_drivers.length}'),
                   ]))),
                 const WalkieTalkieWidget(senderName: 'Диспетчер', allowText: true),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _working ? null : _clearSharedRadioChat,
+                        icon: const Icon(Icons.delete_sweep_outlined, color: Colors.red),
+                        label: const TaxiLocalizedText(
+                          russian: 'ОЧИСТИТЬ ОБЩИЙ ТЕКСТОВЫЙ ЧАТ',
+                          kyrgyz: 'ЖАЛПЫ ТЕКСТТИК ЧАТТЫ ТАЗАЛОО',
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 _sectionTitle('Карта водителей на линии', Icons.map_outlined),
                 _dispatcherDriverMap(),
                 _sectionTitle('Тарифы для клиентов', Icons.price_change),

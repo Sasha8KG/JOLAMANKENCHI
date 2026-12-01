@@ -244,6 +244,9 @@ class WorkerApi {
 
   static Future<Map<String, dynamic>> radioMessages() => _request('/radio/messages');
 
+  static Future<Map<String, dynamic>> clearRadioMessages() =>
+      _request('/radio/messages/clear', method: 'POST', body: const {});
+
   static Future<Map<String, dynamic>> sendRadioMessage(String message) {
     final normalized = message.trim();
     if (normalized.isEmpty || normalized.length > 500 || _hasControlCharacters(normalized) || normalized.contains('\n') || normalized.contains('\r')) {
