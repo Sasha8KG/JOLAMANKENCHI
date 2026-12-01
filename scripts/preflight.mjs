@@ -762,7 +762,7 @@ check('Registration accepts only ten-digit local Kyrgyz numbers', registerRoute.
 check('Registration accepts only twelve-digit international Kyrgyz numbers', registerRoute.includes('/^996[0-9]{9}$/.test(phoneDigits)'));
 check('Registration stores local and international numbers in canonical +996 form', registerRoute.includes('"+996" + phoneDigits.slice(1)') && registerRoute.includes('"+" + phoneDigits'));
 check('Registration validates car model and plate length on the server', registerRoute.includes('carModel.length < 2 || carModel.length > 60') && registerRoute.includes('carNumber.length < 2 || carNumber.length > 20'));
-check('Profile review revocation and profile update stay in one D1 batch', registerRoute.includes('const profileResults = await env.DB.batch([') && registerRoute.includes("review_status='rejected'") && registerRoute.includes('approved=CASE WHEN drivers.name<>excluded.name'));
+check('Profile review revocation and profile update stay in one D1 batch', registerRoute.includes('const profileResults = await env.DB.batch([') && registerRoute.includes("review_status='rejected'") && registerRoute.includes('approved=CASE WHEN drivers.deleted_at IS NOT NULL OR drivers.name<>excluded.name'));
 check('Profile response distinguishes changed data from previously rejected documents', registerRoute.includes('const profileChanged = Number(profileResults?.[0]?.meta?.changes || 0) > 0') && registerRoute.includes('documents.rejection_reason'));
 check('Profile save checks D1 result and reloads persisted approval', registerRoute.includes('profileResults?.[1]?.meta?.changes') && registerRoute.includes('SELECT approved FROM drivers WHERE uid=?'));
 check('Registration UI enforces the same three-character minimum as the Worker', registration.includes('value.length < 3 || value.length > 80'));
@@ -1127,7 +1127,7 @@ check('Blocked clients cannot publish new orders and dispatcher can unblock them
   worker.includes('SELECT reason FROM blocked_clients WHERE uid=?') &&
   worker.includes('Аккаунт заблокирован диспетчером') &&
   worker.includes('if (b.blocked === false)') &&
-  app.includes('_setClientBlocked(client, !blocked)'));
+  app.includes('_setClientBlocked(client, change)'));
 check('Driver removal endpoint is present in Worker and called by the dispatcher app',
   worker.includes('url.pathname === "/dispatcher/drivers/remove"') &&
   worker.includes('history_preserved: true') &&
