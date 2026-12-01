@@ -5168,8 +5168,8 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const TaxiLocalizedText(russian: 'Удалить водителя из списка?', kyrgyz: 'Айдоочуну тизмеден өчүрөсүзбү?'),
         content: const TaxiLocalizedText(
-          russian: 'Водитель будет скрыт из рабочего списка и отключён от линии. История поездок и финансовые записи сохранятся. При активном заказе удаление не выполняется.',
-          kyrgyz: 'Айдоочу иш тизмесинен жашырылып, линиядан чыгарылат. Жол жүрүүлөрдүн жана каржы жазууларынын тарыхы сакталат. Активдүү буйрутма болсо өчүрүү аткарылбайт.'),
+          russian: 'Профиль и документы водителя будут удалены, прежнее одобрение сброшено. При следующем входе он пройдёт регистрацию заново. История поездок и финансов сохранится. При активном заказе удаление невозможно.',
+          kyrgyz: 'Айдоочунун профили жана документтери өчүрүлүп, мурунку уруксат жокко чыгарылат. Кийинки киргенде кайра катталат. Сапарлардын жана каржынын тарыхы сакталат. Активдүү буйрутма болсо өчүрүлбөйт.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const TaxiLocalizedText(russian: 'Отмена', kyrgyz: 'Жокко чыгаруу')),
           ElevatedButton(onPressed: () => Navigator.pop(dialogContext, true), child: const TaxiLocalizedText(russian: 'Удалить из списка', kyrgyz: 'Тизмеден өчүрүү')),
@@ -5181,7 +5181,7 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
     try {
       await WorkerApi.removeDriver(uid: uid);
       await _load();
-      if (mounted) _notice('Водитель скрыт из рабочего списка. История поездок сохранена.');
+      if (mounted) _notice('Профиль водителя удалён. При следующем входе потребуется повторная регистрация. История поездок и финансов сохранена.');
     } catch (error) {
       if (mounted) _notice(error.toString());
     } finally {
@@ -5253,7 +5253,7 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, refreshDialog) {
-          final digits = controller.text.replaceAll(RegExp(r'\\D'), '');
+          final digits = controller.text.replaceAll(RegExp(r'\D'), '');
           final matches = _clients.where((client) {
             final phone = (client['phone'] ?? '').toString().replaceAll(RegExp(r'\\D'), '');
             return digits.isEmpty || phone.contains(digits);
@@ -6154,7 +6154,7 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                       scrollDirection: Axis.horizontal,
                       child: DataTable(
                         columnSpacing: 18,
-                        headingRowColor: WidgetStateProperty.all(const Color(0xFFFFF3CD)),
+                        headingRowColor: MaterialStateProperty.all(const Color(0xFFFFF3CD)),
                         columns: const [
                           DataColumn(label: Text('№')),
                           DataColumn(label: Text('ФИО')),
