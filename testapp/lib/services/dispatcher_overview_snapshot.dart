@@ -20,7 +20,7 @@ class DispatcherOverviewSnapshot {
   });
 
   static const int maxDrivers = 1000;
-  static const int maxClients = 200;
+  static const int maxClients = 500;
   static const int maxOrders = 100;
   static const int maxTodayStatuses = 32;
   static const int maxEarningsRows = 1000;
