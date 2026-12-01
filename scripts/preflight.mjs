@@ -1128,6 +1128,13 @@ check('Blocked clients cannot publish new orders and dispatcher can unblock them
   worker.includes('Аккаунт заблокирован диспетчером') &&
   worker.includes('if (b.blocked === false)') &&
   app.includes('_setClientBlocked(client, change)'));
+check('Deleted drivers are routed to same-account re-registration without restoring old approval',
+  worker.includes('driverDeleted: !!deletedDriver') &&
+  app.includes("access['driverDeleted']") &&
+  app.includes('DeletedDriverReRegistrationScreen') &&
+  app.includes('DriverRegistrationScreen(reuseAuthenticatedAccount: true)') &&
+  read('testapp/lib/driver_registration_screen.dart').includes('widget.reuseAuthenticatedAccount') &&
+  worker.includes('dispatcher_hidden=0,deleted_at=NULL'));
 check('Driver removal endpoint is present in Worker and called by the dispatcher app',
   worker.includes('url.pathname === "/dispatcher/drivers/remove"') &&
   worker.includes('history_preserved: true') &&
