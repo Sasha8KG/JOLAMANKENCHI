@@ -423,6 +423,30 @@ class WorkerApi {
     });
   }
 
+  static Future<Map<String, dynamic>> saveClientProfile({
+    required String name,
+    required String phone,
+  }) {
+    final normalizedName = name.trim();
+    final normalizedPhone = phone.trim();
+    if (normalizedName.isEmpty || normalizedName.length > 80 ||
+        _hasControlCharacters(normalizedName) ||
+        (normalizedPhone.isNotEmpty && _normalizeKgPhone(normalizedPhone).isEmpty)) {
+      throw const WorkerApiException('Проверьте имя и телефон клиента.');
+    }
+    return _request('/clients/profile', method: 'POST', body: {
+      'name': normalizedName,
+      'phone': normalizedPhone,
+    });
+  }
+
+  static Future<Map<String, dynamic>> removeClient({required String uid}) {
+    final normalizedUid = _validatedUid(uid);
+    return _request('/dispatcher/clients/remove', method: 'POST', body: {
+      'uid': normalizedUid,
+    });
+  }
+
   static Future<Map<String, dynamic>> setClientBlocked({
     required String uid,
     required bool blocked,
