@@ -47,8 +47,8 @@ async function verifyFirebaseUser(request) {
 }
 
 async function driverRow(env, uid) {
-  // No hardcoded test-account bypass: every driver must be approved in D1 by dispatch.
-  return await env.DB.prepare("SELECT * FROM drivers WHERE uid=?").bind(uid).first();
+  // Deleted driver profiles remain as history anchors but are not active accounts.
+  return await env.DB.prepare("SELECT * FROM drivers WHERE uid=? AND deleted_at IS NULL").bind(uid).first();
 }
 
 async function ensureOrderSyncColumn(env) {
@@ -419,6 +419,10 @@ export default {
       if (!knownDriverColumns.has("dispatcher_forced_offline")) {
         await env.DB.prepare("ALTER TABLE drivers ADD COLUMN dispatcher_forced_offline INTEGER NOT NULL DEFAULT 0").run();
       }
+      if (!knownDriverColumns.has("deleted_at")) {
+        await env.DB.prepare("ALTER TABLE drivers ADD COLUMN deleted_at INTEGER").run();
+      }
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS deleted_clients (uid TEXT PRIMARY KEY NOT NULL, deleted_at INTEGER NOT NULL DEFAULT (unixepoch()), deleted_by TEXT NOT NULL)").run();
       const docColumns = await env.DB.prepare("PRAGMA table_info(driver_documents)").all();
       const knownDocColumns = new Set((docColumns.results || []).map(c => c.name));
       for (const [name, definition] of [
@@ -457,6 +461,13 @@ export default {
           driver: !!driver, driverApproved: !!driver && Number(driver.approved) === 1 });
       }
 
+      if (url.pathname === "/clients/profile" && request.method === "GET") {
+        const auth = await verifyFirebaseUser(request);
+        const profile = await env.DB.prepare("SELECT name,phone,updated_at FROM client_profiles WHERE uid=?").bind(auth.user.localId).first();
+        const deleted = await env.DB.prepare("SELECT 1 AS found FROM deleted_clients WHERE uid=?").bind(auth.user.localId).first();
+        return response({ status: "ok", registered: !!profile && !deleted, profile: profile || null });
+      }
+
       if (url.pathname === "/clients/profile" && request.method === "POST") {
         const auth = await verifyFirebaseUser(request);
         if (isDispatcherUid(auth.user.localId, env) || await driverRow(env, auth.user.localId))
@@ -471,10 +482,11 @@ export default {
         if (phone && !((phoneDigits.length === 10 && phoneDigits.startsWith("0")) ||
             (phoneDigits.length === 12 && phoneDigits.startsWith("996"))))
           return response({ status: "error", message: "Укажите корректный номер Кыргызстана." }, 400);
-        await env.DB.prepare(
-          "INSERT INTO client_profiles (uid,name,phone,updated_at) VALUES (?,?,?,unixepoch()) " +
-          "ON CONFLICT(uid) DO UPDATE SET name=excluded.name, phone=CASE WHEN excluded.phone<>'' THEN excluded.phone ELSE client_profiles.phone END, updated_at=unixepoch()"
-        ).bind(auth.user.localId, name, phone).run();
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO client_profiles (uid,name,phone,updated_at) VALUES (?,?,?,unixepoch()) ON CONFLICT(uid) DO UPDATE SET name=excluded.name, phone=CASE WHEN excluded.phone<>'' THEN excluded.phone ELSE client_profiles.phone END, updated_at=unixepoch()").bind(auth.user.localId, name, phone),
+          env.DB.prepare("DELETE FROM deleted_clients WHERE uid=?").bind(auth.user.localId),
+          env.DB.prepare("DELETE FROM hidden_clients WHERE uid=?").bind(auth.user.localId)
+        ]);
         return response({ status: "ok", registered: true });
       }
 
