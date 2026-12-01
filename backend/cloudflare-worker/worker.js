@@ -834,13 +834,15 @@ export default {
           "SELECT 1 AS found FROM client_profiles WHERE uid=? UNION ALL SELECT 1 AS found FROM orders WHERE customer_uid=? LIMIT 1"
         ).bind(uid, uid).first();
         if (!customer) return response({ status: "error", message: "Зарегистрированный клиент не найден." }, 404);
+        const activeOrder = await env.DB.prepare("SELECT id FROM orders WHERE customer_uid=? AND status IN ('new','driver_assigned','arrived') LIMIT 1").bind(uid).first();
+        if (activeOrder) return response({ status: "error", message: "Нельзя удалить клиента с активным заказом. Сначала завершите или отмените поездку." }, 409);
         await env.DB.batch([
-          env.DB.prepare("INSERT INTO hidden_clients (uid,hidden_by,hidden_at) VALUES (?,?,unixepoch()) ON CONFLICT(uid) DO UPDATE SET hidden_by=excluded.hidden_by,hidden_at=unixepoch()")
-            .bind(uid, dispatcherAuth.user.localId),
-          env.DB.prepare("INSERT INTO blocked_clients (uid,reason,blocked_by,created_at) VALUES (?,?,?,unixepoch()) ON CONFLICT(uid) DO UPDATE SET reason=excluded.reason,blocked_by=excluded.blocked_by,created_at=unixepoch()")
-            .bind(uid, "Удалён диспетчером из списка клиентов", dispatcherAuth.user.localId)
+          env.DB.prepare("DELETE FROM client_profiles WHERE uid=?").bind(uid),
+          env.DB.prepare("DELETE FROM blocked_clients WHERE uid=?").bind(uid),
+          env.DB.prepare("DELETE FROM hidden_clients WHERE uid=?").bind(uid),
+          env.DB.prepare("INSERT INTO deleted_clients (uid,deleted_at,deleted_by) VALUES (?,unixepoch(),?) ON CONFLICT(uid) DO UPDATE SET deleted_at=unixepoch(),deleted_by=excluded.deleted_by").bind(uid, dispatcherAuth.user.localId)
         ]);
-        return response({ status: "ok", hidden: true, history_preserved: true });
+        return response({ status: "ok", profile_deleted: true, re_registration_required: true, history_preserved: true });
       }
 
       if (url.pathname === "/dispatcher/clients/block" && request.method === "POST") {
@@ -1169,15 +1171,15 @@ export default {
           "b.reason AS blocked_reason, b.created_at AS blocked_at, p.updated_at AS registered_at " +
           "FROM client_profiles p LEFT JOIN orders o ON o.customer_uid=p.uid " +
           "LEFT JOIN blocked_clients b ON b.uid=p.uid " +
-          "LEFT JOIN hidden_clients h ON h.uid=p.uid " +
-          "WHERE h.uid IS NULL GROUP BY p.uid,p.name,p.phone,b.reason,b.created_at,p.updated_at " +
+          "LEFT JOIN hidden_clients h ON h.uid=p.uid LEFT JOIN deleted_clients dc ON dc.uid=p.uid " +
+          "WHERE h.uid IS NULL AND dc.uid IS NULL GROUP BY p.uid,p.name,p.phone,b.reason,b.created_at,p.updated_at " +
           "UNION ALL " +
           "SELECT o.customer_uid AS uid, '' AS client_name, MAX(o.customer_phone) AS client_phone, " +
           "COUNT(o.id) AS order_count, MAX(o.created_at) AS last_order_at, " +
           "b.reason AS blocked_reason, b.created_at AS blocked_at, MAX(o.created_at) AS registered_at " +
           "FROM orders o LEFT JOIN blocked_clients b ON b.uid=o.customer_uid " +
-          "LEFT JOIN hidden_clients h ON h.uid=o.customer_uid " +
-          "WHERE o.customer_uid IS NOT NULL AND TRIM(o.customer_uid)<>'' AND h.uid IS NULL " +
+          "LEFT JOIN hidden_clients h ON h.uid=o.customer_uid LEFT JOIN deleted_clients dc ON dc.uid=o.customer_uid " +
+          "WHERE o.customer_uid IS NOT NULL AND TRIM(o.customer_uid)<>'' AND h.uid IS NULL AND dc.uid IS NULL " +
           "AND NOT EXISTS (SELECT 1 FROM client_profiles p WHERE p.uid=o.customer_uid) " +
           "GROUP BY o.customer_uid,b.reason,b.created_at " +
           "ORDER BY registered_at DESC LIMIT 500"
