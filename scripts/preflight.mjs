@@ -1080,10 +1080,11 @@ check('Driver registration saves each selected photo independently and permits a
   registration.includes('if (_driverPhoto != null)') &&
   registration.includes('if (_carPhoto != null)') &&
   !/if \\(_license == null\\)|if \\(_driverPhoto == null\\)|if \\(_carPhoto == null\\)/.test(registration));
-check('Driver approval button uses the review decision flow, not the legacy restore-access endpoint',
+check('Driver approval button uses review for first approval and restore-access only for an already approved driver',
   app.includes("_review(d, 'approved')") &&
   app.includes("reviewStatus == 'approved'") &&
-  app.includes("_approve(d, true)"));
+  app.includes("_approve(d, false)") &&
+  app.includes(": _review(d, 'approved')"));
 check('Driver document transfer stores files locally and sends them through a request-scoped LiveKit room',
   app.includes('DriverDocumentStore.persistPickedImage') &&
   read('testapp/lib/services/driver_document_transfer_livekit.dart').includes('publishData(') &&
