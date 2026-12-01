@@ -1868,6 +1868,19 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
     _nearbyDriversTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       unawaited(_refreshNearbyDrivers());
     });
+    _syncRegisteredClientProfile();
+  }
+
+  void _syncRegisteredClientProfile() {
+    final client = TaxiParkState.currentLoggedInClient;
+    if (client == null || client.id.trim().isEmpty) return;
+    unawaited(() async {
+      try {
+        await WorkerApi.saveClientProfile(name: client.name, phone: client.phone);
+      } catch (_) {
+        // Profile sync is retried the next time the passenger opens the app.
+      }
+    }());
   }
 
   @override
@@ -5156,6 +5169,37 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
     }
   }
 
+  Future<void> _removeClient(Map<String, dynamic> client) async {
+    final uid = (client['uid'] ?? '').toString().trim();
+    if (uid.isEmpty || _working) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const TaxiLocalizedText(russian: 'Удалить клиента из списка?', kyrgyz: 'Кардарды тизмеден өчүрөсүзбү?'),
+        content: const TaxiLocalizedText(
+          russian: 'Клиент исчезнет из списка диспетчера и не сможет оформлять новые заказы. История его прежних поездок сохранится.',
+          kyrgyz: 'Кардар диспетчердин тизмесинен жашырылып, жаңы буйрутма бере албайт. Мурунку сапарларынын тарыхы сакталат.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false),
+            child: const TaxiLocalizedText(russian: 'Отмена', kyrgyz: 'Жокко чыгаруу')),
+          ElevatedButton(onPressed: () => Navigator.pop(dialogContext, true),
+            child: const TaxiLocalizedText(russian: 'Удалить', kyrgyz: 'Өчүрүү')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _working = true);
+    try {
+      await WorkerApi.removeClient(uid: uid);
+      await _load();
+      if (mounted) _notice('Клиент удалён из списка. История заказов сохранена.');
+    } catch (error) {
+      if (mounted) _notice(error.toString());
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Future<void> _approve(Map<String, dynamic> driver, bool approved) async {
     final uid = (driver['uid'] ?? '').toString();
     if (uid.isEmpty) return;
@@ -5900,9 +5944,9 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                 ],
                 if (_activeDispatcherWindow == 'clients') ...[
                   _dispatcherWindowReturnButton(),
-                  _sectionTitle('Клиенты, оформлявшие заказы', Icons.people_alt_outlined),
+                  _sectionTitle('Все зарегистрированные клиенты', Icons.people_alt_outlined),
                   if (_clients.isEmpty)
-                    const TaxiLocalizedText(russian: 'В базе пока нет клиентов с заказами.', kyrgyz: 'Базада азырынча буйрутма берген кардарлар жок.'),
+                    const TaxiLocalizedText(russian: 'Зарегистрированные клиенты пока не найдены.', kyrgyz: 'Катталган кардарлар азырынча табылган жок.'),
                   ..._clients.map((client) {
                     final blocked = client['blocked'] == true;
                     final uid = (client['uid'] ?? '').toString();
@@ -5934,6 +5978,12 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                           label: TaxiLocalizedText(
                             russian: blocked ? 'РАЗБЛОКИРОВАТЬ КЛИЕНТА' : 'ЗАБЛОКИРОВАТЬ КЛИЕНТА',
                             kyrgyz: blocked ? 'КАРДАРДЫН БӨГӨТҮН АЧУУ' : 'КАРДАРДЫ БӨГӨТТӨӨ'),
+                        )),
+                        const SizedBox(height: 6),
+                        SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                          onPressed: _working ? null : () => _removeClient(client),
+                          icon: const Icon(Icons.delete_outline, color: Colors.red),
+                          label: const TaxiLocalizedText(russian: 'УДАЛИТЬ ИЗ СПИСКА', kyrgyz: 'ТИЗМЕДЕН ӨЧҮРҮҮ'),
                         )),
                       ]),
                     ));
