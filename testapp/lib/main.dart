@@ -6316,29 +6316,38 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                             style: TextStyle(color: online ? Colors.green : Colors.grey, fontWeight: FontWeight.w600))),
                           DataCell(Text(hasDocs ? 'Есть' : 'Нет',
                             style: TextStyle(color: hasDocs ? Colors.green : Colors.grey))),
-                          DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
-                            IconButton(
-                              tooltip: 'Подробно о водителе',
-                              onPressed: _working ? null : () => _showDriverDetails(d),
-                              icon: const Icon(Icons.badge_outlined),
-                            ),
-                            IconButton(
-                              tooltip: approved ? 'Отключить допуск' : 'Одобрить водителя',
-                              onPressed: _working ? null : () => _approve(d, !approved),
-                              icon: Icon(approved ? Icons.block : Icons.verified,
-                                color: approved ? Colors.red : Colors.green),
-                            ),
-                            IconButton(
-                              tooltip: online ? 'Снять с линии' : 'Водитель не на линии',
-                              onPressed: _working || !online ? null : () => _forceDriverOffline(d),
-                              icon: Icon(Icons.power_settings_new, color: online ? Colors.orange : Colors.grey),
-                            ),
-                            IconButton(
-                              tooltip: 'Удалить водителя',
-                              onPressed: _working ? null : () => _removeDriver(d),
-                              icon: const Icon(Icons.delete_outline, color: Colors.red),
-                            ),
-                          ])),
+                          DataCell(Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            alignment: WrapAlignment.end,
+                            children: [
+                              IconButton(
+                                tooltip: 'Подробно о водителе',
+                                onPressed: _working ? null : () => _showDriverDetails(d),
+                                icon: const Icon(Icons.badge_outlined),
+                              ),
+                              IconButton(
+                                tooltip: approved ? 'Отключить допуск' : 'Одобрить водителя',
+                                onPressed: _working
+                                    ? null
+                                    : () => approved
+                                        ? _approve(d, false)
+                                        : _review(d, 'approved'),
+                                icon: Icon(approved ? Icons.block : Icons.verified,
+                                  color: approved ? Colors.red : Colors.green),
+                              ),
+                              IconButton(
+                                tooltip: online ? 'Снять с линии' : 'Водитель не на линии',
+                                onPressed: _working || !online ? null : () => _forceDriverOffline(d),
+                                icon: Icon(Icons.power_settings_new, color: online ? Colors.orange : Colors.grey),
+                              ),
+                              IconButton(
+                                tooltip: 'Удалить водителя',
+                                onPressed: _working ? null : () => _removeDriver(d),
+                                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                              ),
+                            ],
+                          )),
                         ]);
                       }),
                     ),
