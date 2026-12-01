@@ -297,6 +297,7 @@ export default {
     try {
       await env.DB.prepare("CREATE TABLE IF NOT EXISTS blocked_clients (uid TEXT PRIMARY KEY NOT NULL, reason TEXT NOT NULL, blocked_by TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT (unixepoch()))").run();
       await env.DB.prepare("CREATE TABLE IF NOT EXISTS client_profiles (uid TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL DEFAULT (unixepoch()))").run();
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS hidden_clients (uid TEXT PRIMARY KEY NOT NULL, hidden_by TEXT NOT NULL, hidden_at INTEGER NOT NULL DEFAULT (unixepoch()))").run();
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS order_refusals (
         order_id TEXT NOT NULL, driver_uid TEXT NOT NULL, refused_at INTEGER NOT NULL,
         PRIMARY KEY (order_id, driver_uid)
@@ -454,6 +455,27 @@ export default {
         return response({ status: "ok", authenticated: true, uid: user.localId,
           dispatcher: isDispatcherUid(user.localId, env),
           driver: !!driver, driverApproved: !!driver && Number(driver.approved) === 1 });
+      }
+
+      if (url.pathname === "/clients/profile" && request.method === "POST") {
+        const auth = await verifyFirebaseUser(request);
+        if (isDispatcherUid(auth.user.localId, env) || await driverRow(env, auth.user.localId))
+          return response({ status: "error", message: "Этот аккаунт не зарегистрирован как клиент." }, 403);
+        const b = await readJsonObject(request);
+        if (!b) return response({ status: "error", message: "Переданы неверные данные профиля." }, 400);
+        const name = typeof b.name === "string" ? b.name.trim() : "";
+        const phone = typeof b.phone === "string" ? b.phone.trim() : "";
+        if (!name || name.length > 80 || /[\\u0000-\\u001f\\u007f]/.test(name))
+          return response({ status: "error", message: "Укажите корректное имя клиента." }, 400);
+        const phoneDigits = phone.replace(/\\D/g, "");
+        if (phone && !((phoneDigits.length === 10 && phoneDigits.startsWith("0")) ||
+            (phoneDigits.length === 12 && phoneDigits.startsWith("996"))))
+          return response({ status: "error", message: "Укажите корректный номер Кыргызстана." }, 400);
+        await env.DB.prepare(
+          "INSERT INTO client_profiles (uid,name,phone,updated_at) VALUES (?,?,?,unixepoch()) " +
+          "ON CONFLICT(uid) DO UPDATE SET name=excluded.name, phone=CASE WHEN excluded.phone<>'' THEN excluded.phone ELSE client_profiles.phone END, updated_at=unixepoch()"
+        ).bind(auth.user.localId, name, phone).run();
+        return response({ status: "ok", registered: true });
       }
 
       if (url.pathname === "/drivers/me" && request.method === "GET") {
@@ -787,6 +809,26 @@ export default {
         return response({ status: "ok", review_status: decision });
       }
 
+      if (url.pathname === "/dispatcher/clients/remove" && request.method === "POST") {
+        const dispatcherAuth = await requireDispatcher(request, env);
+        const b = await readJsonObject(request);
+        if (!b) return response({ status: "error", message: "Переданы неверные данные запроса." }, 400);
+        const uid = typeof b.uid === "string" ? b.uid.trim() : "";
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid) || isDispatcherUid(uid, env))
+          return response({ status: "error", message: "Укажите корректный аккаунт клиента." }, 400);
+        if (await driverRow(env, uid))
+          return response({ status: "error", message: "Аккаунт водителя нельзя удалить из списка клиентов." }, 409);
+        const customer = await env.DB.prepare("SELECT uid FROM client_profiles WHERE uid=?").bind(uid).first();
+        if (!customer) return response({ status: "error", message: "Зарегистрированный клиент не найден." }, 404);
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO hidden_clients (uid,hidden_by,hidden_at) VALUES (?,?,unixepoch()) ON CONFLICT(uid) DO UPDATE SET hidden_by=excluded.hidden_by,hidden_at=unixepoch()")
+            .bind(uid, dispatcherAuth.user.localId),
+          env.DB.prepare("INSERT INTO blocked_clients (uid,reason,blocked_by,created_at) VALUES (?,?,?,unixepoch()) ON CONFLICT(uid) DO UPDATE SET reason=excluded.reason,blocked_by=excluded.blocked_by,created_at=unixepoch()")
+            .bind(uid, "Удалён диспетчером из списка клиентов", dispatcherAuth.user.localId)
+        ]);
+        return response({ status: "ok", hidden: true, history_preserved: true });
+      }
+
       if (url.pathname === "/dispatcher/clients/block" && request.method === "POST") {
         const dispatcherAuth = await requireDispatcher(request, env);
         const b = await readJsonObject(request);
@@ -796,8 +838,10 @@ export default {
           return response({ status: "error", message: "Укажите корректный аккаунт клиента." }, 400);
         if (await driverRow(env, uid))
           return response({ status: "error", message: "Аккаунт водителя нельзя блокировать как клиентский." }, 409);
-        const customer = await env.DB.prepare("SELECT 1 AS found FROM orders WHERE customer_uid=? LIMIT 1").bind(uid).first();
-        if (!customer) return response({ status: "error", message: "Клиент с заказами не найден." }, 404);
+        const customer = await env.DB.prepare(
+          "SELECT 1 AS found FROM client_profiles WHERE uid=? UNION ALL SELECT 1 AS found FROM orders WHERE customer_uid=? LIMIT 1"
+        ).bind(uid, uid).first();
+        if (!customer) return response({ status: "error", message: "Зарегистрированный клиент не найден." }, 404);
         if (b.blocked === true) {
           await env.DB.prepare("INSERT INTO blocked_clients (uid,reason,blocked_by,created_at) VALUES (?,?,?,unixepoch()) " +
             "ON CONFLICT(uid) DO UPDATE SET reason=excluded.reason,blocked_by=excluded.blocked_by,created_at=unixepoch()")
@@ -1103,15 +1147,17 @@ export default {
           FROM driver_shifts ds JOIN drivers d ON d.uid=ds.driver_uid
           ORDER BY ds.shift_date DESC, ds.closed_at DESC LIMIT 50`).all();
 
-        // Client rows are based on actual order history. Firebase Auth provides the registered name.
+        // The client directory is based on registered client profiles, not on order history.
+        // LEFT JOIN keeps registered passengers visible even when they have never ordered.
         const clientRows = await env.DB.prepare(
-          "SELECT o.customer_uid AS uid, COUNT(*) AS order_count, MAX(o.created_at) AS last_order_at, " +
-          "MAX(COALESCE(NULLIF(p.phone,''),NULLIF(o.customer_phone,''))) AS client_phone, " +
-          "MAX(NULLIF(p.name,'')) AS client_name, b.reason AS blocked_reason, b.created_at AS blocked_at " +
-          "FROM orders o LEFT JOIN client_profiles p ON p.uid=o.customer_uid " +
-          "LEFT JOIN blocked_clients b ON b.uid=o.customer_uid " +
-          "WHERE o.customer_uid IS NOT NULL AND TRIM(o.customer_uid)<>'' " +
-          "GROUP BY o.customer_uid,b.reason,b.created_at ORDER BY last_order_at DESC LIMIT 200"
+          "SELECT p.uid AS uid, p.name AS client_name, p.phone AS client_phone, " +
+          "COUNT(o.id) AS order_count, MAX(o.created_at) AS last_order_at, " +
+          "b.reason AS blocked_reason, b.created_at AS blocked_at, p.updated_at AS registered_at " +
+          "FROM client_profiles p LEFT JOIN orders o ON o.customer_uid=p.uid " +
+          "LEFT JOIN blocked_clients b ON b.uid=p.uid " +
+          "LEFT JOIN hidden_clients h ON h.uid=p.uid " +
+          "WHERE h.uid IS NULL GROUP BY p.uid,p.name,p.phone,b.reason,b.created_at,p.updated_at " +
+          "ORDER BY p.updated_at DESC LIMIT 500"
         ).all();
         const clients = (clientRows.results || []).map(row => {
           const uid = String(row.uid || '');
@@ -1123,7 +1169,8 @@ export default {
             order_count: Number(row.order_count || 0),
             last_order_at: Number(row.last_order_at || 0),
             blocked: Number(row.blocked_at || 0) > 0,
-            blocked_reason: row.blocked_reason || ""
+            blocked_reason: row.blocked_reason || "",
+            registered_at: Number(row.registered_at || 0)
           };
         });
         // Normalize SQLite integer flags before JSON serialization so Flutter
