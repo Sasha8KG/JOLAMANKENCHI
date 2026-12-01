@@ -1182,3 +1182,18 @@ process.stdout.write(`\nPreflight: ${checks.length - failed.length}/${checks.len
 if (failed.length) process.exitCode = 1;
 
 
+
+check('Dispatcher driver window uses a numbered table with contact, car, approval, online and action columns',
+  app.includes("DataColumn(label: Text('Автомобиль'))") &&
+  app.includes("DataColumn(label: Text('Допуск'))") &&
+  app.includes("DataColumn(label: Text('На линии'))") &&
+  app.includes("DataColumn(label: Text('Документы'))") &&
+  app.includes("_sectionTitle('Водители таксопарка'"));
+check('Dispatcher orders include the registered client name and phone from client profile',
+  worker.includes('p.name AS customer_name') &&
+  worker.includes('LEFT JOIN client_profiles p ON p.uid=o.customer_uid') &&
+  app.includes("final clientName = (o['customer_name'] ?? '').toString().trim()") &&
+  app.includes("Имя клиента не указано"));
+check('Client directory never exposes a shortened Firebase UID as a display name',
+  worker.includes('name: String(row.client_name || "Имя не указано")') &&
+  !worker.includes('"Клиент " + uid.slice(0, 7)'));
