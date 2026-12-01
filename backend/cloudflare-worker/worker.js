@@ -456,9 +456,11 @@ export default {
       if (url.pathname === "/auth/check" && request.method === "POST") {
         const { user } = await verifyFirebaseUser(request);
         const driver = await driverRow(env, user.localId);
+        const deletedDriver = await env.DB.prepare("SELECT 1 AS found FROM drivers WHERE uid=? AND deleted_at IS NOT NULL").bind(user.localId).first();
         return response({ status: "ok", authenticated: true, uid: user.localId,
           dispatcher: isDispatcherUid(user.localId, env),
-          driver: !!driver, driverApproved: !!driver && Number(driver.approved) === 1 });
+          driver: !!driver, driverDeleted: !!deletedDriver,
+          driverApproved: !!driver && Number(driver.approved) === 1 });
       }
 
       if (url.pathname === "/clients/profile" && request.method === "GET") {
