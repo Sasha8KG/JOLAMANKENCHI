@@ -1095,20 +1095,34 @@ check('Password changes reauthenticate the current Firebase account before updat
   read('testapp/lib/services/firebase_service.dart').includes('reauthenticateWithCredential(credential)') &&
   read('testapp/lib/services/firebase_service.dart').includes('user.updatePassword(password)') &&
   (app.match(/showChangePasswordDialog\(context\)/g) || []).length === 3);
-check('Dispatcher client directory is based on registered profiles, including clients with zero orders',
+check('Dispatcher client directory includes profiles and excludes deleted client accounts',
   worker.includes('LEFT JOIN orders o ON o.customer_uid=p.uid') &&
   worker.includes('LEFT JOIN hidden_clients h ON h.uid=p.uid') &&
+  worker.includes('LEFT JOIN deleted_clients dc ON dc.uid=p.uid') &&
   worker.includes('FROM client_profiles p') &&
   api.includes("'/clients/profile'") &&
+  api.includes('clientProfile()') &&
   app.includes('_syncRegisteredClientProfile()') &&
+  app.includes("clientStatus['registered'] != true") &&
   dispatcherSnapshot.includes("_readRows(payload, 'clients', maxClients, 'uid')") &&
   app.includes("_activeDispatcherWindow = 'clients'"));
-check('Dispatcher can safely hide a client, block new orders and preserve previous order history',
+check('Dispatcher fully deletes a client profile, requires re-registration and preserves trip history',
   worker.includes('url.pathname === "/dispatcher/clients/remove"') &&
+  worker.includes('DELETE FROM client_profiles WHERE uid=?') &&
+  worker.includes('CREATE TABLE IF NOT EXISTS deleted_clients') &&
+  worker.includes('re_registration_required: true') &&
   worker.includes('history_preserved: true') &&
-  worker.includes('Удалён диспетчером из списка клиентов') &&
+  worker.includes('FROM orders o LEFT JOIN blocked_clients b ON b.uid=o.customer_uid') &&
   api.includes("'/dispatcher/clients/remove'") &&
-  app.includes('_removeClient(client)'));
+  app.includes('_removeClient(client)') &&
+  app.includes('Повторная регистрация'));
+check('Client table provides numbered rows, phone search and an editable block status',
+  app.includes("DataColumn(label: Text('№'))") &&
+  app.includes("DataColumn(label: Text('ФИО'))") &&
+  app.includes("DataColumn(label: Text('Телефон'))") &&
+  app.includes('_openClientPhoneSearch()') &&
+  app.includes('_showClientStatusDialog(client)') &&
+  app.includes("RegExp(r'\\D')"));
 check('Blocked clients cannot publish new orders and dispatcher can unblock them',
   worker.includes('SELECT reason FROM blocked_clients WHERE uid=?') &&
   worker.includes('Аккаунт заблокирован диспетчером') &&
@@ -1119,11 +1133,16 @@ check('Driver removal endpoint is present in Worker and called by the dispatcher
   worker.includes('history_preserved: true') &&
   api.includes("'/dispatcher/drivers/remove'") &&
   app.includes('_removeDriver(d)'));
-check('Driver removal is a safe archive that preserves trip history and refuses active assignments',
+check('Driver removal clears documents and approval, forces re-registration and preserves trip/shift history',
   worker.includes('dispatcher_hidden INTEGER NOT NULL DEFAULT 0') &&
-  worker.includes('url.pathname === "/dispatcher/drivers/remove"') &&
+  worker.includes('deleted_at INTEGER') &&
+  worker.includes('SELECT * FROM drivers WHERE uid=? AND deleted_at IS NULL') &&
+  worker.includes('DELETE FROM driver_documents WHERE driver_uid=?') &&
+  worker.includes('dispatcher_hidden=1,deleted_at=unixepoch()') &&
+  worker.includes('dispatcher_hidden=0,deleted_at=NULL') &&
   worker.includes("status IN ('driver_assigned','arrived')") &&
   worker.includes('history_preserved: true') &&
+  worker.includes('FROM driver_shifts ds JOIN drivers d ON d.uid=ds.driver_uid') &&
   api.includes("'/dispatcher/drivers/remove'") &&
   app.includes('_removeDriver(d)'));
 check('Dispatcher can open a separate driver detail card with document links',
