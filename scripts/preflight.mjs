@@ -1041,7 +1041,12 @@ check('An already-online server profile is captured as local preference on first
 check('Both automatic session restoration and manual driver login restore the saved line preference', app.includes('await _readDriverLinePreference(restoringUid)') && app.includes('await _readDriverLinePreference(driverUid)'));
 check('Explicit offline action clears the saved line preference', (() => { const start=app.indexOf('Future<void> _toggleDriverAvailability()'); const end=app.indexOf('\n  void _showLocationMessage',start); const block=app.slice(start,end); return block.includes('_saveDriverLinePreference(') && block.includes('false,'); })());
 check('Explicit online action saves the line preference before GPS startup', (() => { const start=app.indexOf('Future<void> _toggleDriverAvailability()'); const end=app.indexOf('\n  void _showLocationMessage',start); const block=app.slice(start,end); const save=block.indexOf('_saveDriverLinePreference('); const gps=block.indexOf('_startLocationTracking()'); return save>=0 && gps>save && block.includes('true,'); })());
-check('Dispatcher restore-access action uses a responsive card action layout', app.includes("label: const TaxiText('ВОССТАНОВИТЬ ДОПУСК')") && app.includes('Wrap(\n                            spacing: 8,') && app.includes('alignment: WrapAlignment.end'));
+check('Dispatcher driver table actions use a responsive wrapping layout with detail, approval, line and removal controls',
+  app.includes('DataCell(Wrap(\n                            spacing: 8,') &&
+  app.includes('alignment: WrapAlignment.end') &&
+  app.includes("tooltip: 'Подробно о водителе'") &&
+  app.includes("tooltip: approved ? 'Отключить допуск' : 'Одобрить водителя'") &&
+  app.includes("tooltip: 'Удалить водителя'"));
 
 
 check('Dispatcher can force a driver offline without cancelling the assigned trip',worker.includes('url.pathname === "/dispatcher/drivers/force-offline"')&&worker.includes('active_order_preserved:!!active')&&app.includes('_forceDriverOffline(d)'));
@@ -1080,10 +1085,10 @@ check('Driver registration saves each selected photo independently and permits a
   registration.includes('if (_driverPhoto != null)') &&
   registration.includes('if (_carPhoto != null)') &&
   !/if \\(_license == null\\)|if \\(_driverPhoto == null\\)|if \\(_carPhoto == null\\)/.test(registration));
-check('Driver approval button uses review for first approval and restore-access only for an already approved driver',
-  app.includes("_review(d, 'approved')") &&
-  app.includes("reviewStatus == 'approved'") &&
-  app.includes("_approve(d, false)") &&
+check('Driver approval button reviews pending drivers and only disables access for already approved drivers',
+  app.includes("final approved = d['approved'] == true || d['approved'] == 1") &&
+  app.includes("tooltip: approved ? 'Отключить допуск' : 'Одобрить водителя'") &&
+  app.includes("? _approve(d, false)") &&
   app.includes(": _review(d, 'approved')"));
 check('Driver document transfer stores files locally and sends them through a request-scoped LiveKit room',
   app.includes('DriverDocumentStore.persistPickedImage') &&
