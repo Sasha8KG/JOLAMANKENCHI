@@ -922,7 +922,7 @@ check('Driver refusal cannot reopen an order after a concurrent status change', 
 check('Worker JSON reader converts malformed and empty request bodies into client validation failures', /async function readJsonObject\(request\)[\s\S]*?try \{[\s\S]*?await request\.json\(\)[\s\S]*?catch \(_\)[\s\S]*?return null;/.test(worker));
 check('Worker JSON reader rejects arrays and primitive JSON values', /return value && typeof value === "object" && !Array\.isArray\(value\) \? value : null;/.test(worker));
 check('Worker JSON reader is the only direct request JSON parser', (worker.match(/request\.json\(\)/g) || []).length === 1);
-check('All 27 POST JSON handlers use the safe JSON reader', (worker.match(/await readJsonObject\(request\)/g) || []).length === 28);
+check('All 30 POST JSON handlers use the safe JSON reader', (worker.match(/await readJsonObject\(request\)/g) || []).length === 30);
 const driverCompleteRoute = worker.slice(worker.indexOf('url.pathname === "/orders/complete-driver"'));
 check('Driver can complete only their own assigned trip and save it once to the finance ledger',
   driverCompleteRoute.includes('requireApprovedDriver(request, env)') &&
@@ -1035,7 +1035,7 @@ check('An already-online server profile is captured as local preference on first
 check('Both automatic session restoration and manual driver login restore the saved line preference', app.includes('await _readDriverLinePreference(restoringUid)') && app.includes('await _readDriverLinePreference(driverUid)'));
 check('Explicit offline action clears the saved line preference', (() => { const start=app.indexOf('Future<void> _toggleDriverAvailability()'); const end=app.indexOf('\n  void _showLocationMessage',start); const block=app.slice(start,end); return block.includes('_saveDriverLinePreference(') && block.includes('false,'); })());
 check('Explicit online action saves the line preference before GPS startup', (() => { const start=app.indexOf('Future<void> _toggleDriverAvailability()'); const end=app.indexOf('\n  void _showLocationMessage',start); const block=app.slice(start,end); const save=block.indexOf('_saveDriverLinePreference('); const gps=block.indexOf('_startLocationTracking()'); return save>=0 && gps>save && block.includes('true,'); })());
-check('Dispatcher restore-access action uses a responsive card action layout', app.includes("label: const Text('ВОССТАНОВИТЬ ДОПУСК')") && app.includes('Wrap(\n                            spacing: 8,') && app.includes('alignment: WrapAlignment.end'));
+check('Dispatcher restore-access action uses a responsive card action layout', app.includes("label: const TaxiText('ВОССТАНОВИТЬ ДОПУСК')") && app.includes('Wrap(\n                            spacing: 8,') && app.includes('alignment: WrapAlignment.end'));
 
 
 check('Dispatcher can force a driver offline without cancelling the assigned trip',worker.includes('url.pathname === "/dispatcher/drivers/force-offline"')&&worker.includes('active_order_preserved:!!active')&&app.includes('_forceDriverOffline(d)'));
@@ -1090,7 +1090,7 @@ check('Password changes reauthenticate the current Firebase account before updat
   read('testapp/lib/services/firebase_service.dart').includes('user.updatePassword(password)') &&
   (app.match(/showChangePasswordDialog\(context\)/g) || []).length === 3);
 check('Dispatcher client list is based on server order history and validates its optional snapshot rows',
-  worker.includes('FROM orders o LEFT JOIN blocked_clients') &&
+  worker.includes('LEFT JOIN blocked_clients b ON b.uid=o.customer_uid') &&
   worker.includes('clients, orders: orders.results') &&
   api.includes("'/dispatcher/clients/block'") &&
   dispatcherSnapshot.includes("_readRows(payload, 'clients', maxClients, 'uid')") &&
