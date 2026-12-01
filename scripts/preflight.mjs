@@ -30,6 +30,7 @@ const gpsPolicy = read('testapp/lib/services/gps_fix_policy.dart');
 const gpsPolicyTests = read('testapp/test/gps_fix_policy_test.dart');
 const refreshGate = read('testapp/lib/services/refresh_gate.dart');
 const orderSnapshot = read('testapp/lib/services/server_order_snapshot.dart');
+const dispatcherSnapshot = read('testapp/lib/services/dispatcher_overview_snapshot.dart');
 const orderSnapshotTests = read('testapp/test/server_order_snapshot_test.dart');
 const app = read('testapp/lib/main.dart');
 const localization = read('testapp/lib/services/taxi_localization.dart');
@@ -1083,9 +1084,54 @@ check('Driver document transfer stores files locally and sends them through a re
   worker.includes('jol-aman-kenchi-docs-') &&
   !read('testapp/lib/services/driver_document_transfer_livekit.dart').includes('FirebaseStorage'));
 
+// December account, customer and dispatcher-management batch.
+check('Password changes reauthenticate the current Firebase account before updating its password',
+  read('testapp/lib/services/firebase_service.dart').includes('reauthenticateWithCredential(credential)') &&
+  read('testapp/lib/services/firebase_service.dart').includes('user.updatePassword(password)') &&
+  (app.match(/showChangePasswordDialog\(context\)/g) || []).length === 3);
+check('Dispatcher client list is based on server order history and validates its optional snapshot rows',
+  worker.includes('FROM orders o LEFT JOIN blocked_clients') &&
+  worker.includes('clients, orders: orders.results') &&
+  api.includes("'/dispatcher/clients/block'") &&
+  dispatcherSnapshot.includes("_readRows(payload, 'clients', maxClients, 'uid')") &&
+  app.includes("_activeDispatcherWindow = 'clients'"));
+check('Blocked clients cannot publish new orders and dispatcher can unblock them',
+  worker.includes('SELECT reason FROM blocked_clients WHERE uid=?') &&
+  worker.includes('Аккаунт заблокирован диспетчером') &&
+  worker.includes('if (b.blocked === false)') &&
+  app.includes('_setClientBlocked(client, !blocked)'));
+check('Driver removal is a safe archive that preserves trip history and refuses active assignments',
+  worker.includes('dispatcher_hidden INTEGER NOT NULL DEFAULT 0') &&
+  worker.includes('url.pathname === "/dispatcher/drivers/remove"') &&
+  worker.includes("status IN ('driver_assigned','arrived')") &&
+  worker.includes('history_preserved: true') &&
+  api.includes("'/dispatcher/drivers/remove'") &&
+  app.includes('_removeDriver(d)'));
+check('Dispatcher can open a separate driver detail card with document links',
+  app.includes('Future<void> _showDriverDetails') &&
+  app.includes('_showDriverDetails(d)') &&
+  app.includes("driver['license_url']") &&
+  app.includes("driver['driver_photo_url']") &&
+  app.includes("driver['car_photo_url']"));
+check('Welcome splash keeps a subtle repeating animation until its existing route timer navigates',
+  app.includes('_pulse.repeat(reverse: true)') &&
+  app.includes('_pulse.dispose()') &&
+  app.includes('Timer(const Duration(milliseconds: 4200)'));
+check('Dispatcher labels added in this batch have Kyrgyz translations',
+  ["'КЛИЕНТЫ ТАКСОПАРКА'", "'Все водители'", "'К ПАНЕЛИ ДИСПЕТЧЕРА'", "'ЗАБЛОКИРОВАТЬ КЛИЕНТА'"].every(key => localization.includes(key)));
+
+check('Client display name and Kyrgyz phone are saved with the first published order for dispatcher review',
+  app.includes("'customerName': client.name") &&
+  app.includes("'customerPhone': client.phone") &&
+  worker.includes('CREATE TABLE IF NOT EXISTS client_profiles') &&
+  worker.includes('INSERT INTO client_profiles') &&
+  worker.includes('LEFT JOIN client_profiles p'));
+
 for (const item of checks) {
   process.stdout.write(`${item.ok ? 'PASS' : 'FAIL'}  ${item.label}\n`);
 }
 const failed = checks.filter((item) => !item.ok);
 process.stdout.write(`\nPreflight: ${checks.length - failed.length}/${checks.length} checks passed.\n`);
 if (failed.length) process.exitCode = 1;
+
+

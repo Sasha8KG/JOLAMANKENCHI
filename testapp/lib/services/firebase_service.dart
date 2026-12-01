@@ -174,6 +174,34 @@ class FirebaseService {
     );
   }
 
+  static Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final user = auth.currentUser;
+    if (user == null) throw StateError('Сначала войдите в аккаунт.');
+    final email = user.email?.trim();
+    if (email == null || email.isEmpty) {
+      throw StateError('Для этого аккаунта не настроен вход по паролю.');
+    }
+    final oldPassword = _validatedPassword(currentPassword);
+    final password = _validatedPassword(newPassword);
+    if (password.length < 6) {
+      throw ArgumentError.value(newPassword, 'newPassword',
+          'Новый пароль должен содержать не менее 6 символов.');
+    }
+    if (password == oldPassword) {
+      throw ArgumentError.value(newPassword, 'newPassword',
+          'Новый пароль должен отличаться от текущего.');
+    }
+    final credential = EmailAuthProvider.credential(
+      email: email,
+      password: oldPassword,
+    );
+    await user.reauthenticateWithCredential(credential);
+    await user.updatePassword(password);
+  }
+
   static Future<void> signOut() => auth.signOut();
 
   static Future<void> saveUserProfile({

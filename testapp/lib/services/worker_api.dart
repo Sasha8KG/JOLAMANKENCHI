@@ -423,6 +423,24 @@ class WorkerApi {
     });
   }
 
+  static Future<Map<String, dynamic>> setClientBlocked({
+    required String uid,
+    required bool blocked,
+  }) {
+    final normalizedUid = _validatedUid(uid);
+    return _request('/dispatcher/clients/block', method: 'POST', body: {
+      'uid': normalizedUid,
+      'blocked': blocked,
+    });
+  }
+
+  static Future<Map<String, dynamic>> removeDriver({required String uid}) {
+    final normalizedUid = _validatedUid(uid);
+    return _request('/dispatcher/drivers/remove', method: 'POST', body: {
+      'uid': normalizedUid,
+    });
+  }
+
   static Future<Map<String, dynamic>> approveDriver({
     required String uid,
     required bool approved,

@@ -1,7 +1,7 @@
 const FIREBASE_API_KEY = "AIzaSyBh5WG_rXaxBjDHOVPXPmmw8gqBCRubIAM";
 const PROJECT_ID = "jol-aman-kenchi";
 // Increment this marker for each published Worker revision.
-const WORKER_REVISION = "2026-11-30.6";
+const WORKER_REVISION = "2026-12-01.1";
 const DISPATCHER_UID = "AMGNzQEr7GfnisJcr7u4BqcdIvh1";
 
 function response(data, status = 200) {
@@ -295,6 +295,8 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return response({ ok: true });
     try {
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS blocked_clients (uid TEXT PRIMARY KEY NOT NULL, reason TEXT NOT NULL, blocked_by TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT (unixepoch()))").run();
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS client_profiles (uid TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL DEFAULT (unixepoch()))").run();
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS order_refusals (
         order_id TEXT NOT NULL, driver_uid TEXT NOT NULL, refused_at INTEGER NOT NULL,
         PRIMARY KEY (order_id, driver_uid)
@@ -410,6 +412,9 @@ export default {
       // Additive, backward-compatible review metadata for existing Stage 12 databases.
       const driverTableColumns = await env.DB.prepare("PRAGMA table_info(drivers)").all();
       const knownDriverColumns = new Set((driverTableColumns.results || []).map(c => c.name));
+      if (!knownDriverColumns.has("dispatcher_hidden")) {
+        await env.DB.prepare("ALTER TABLE drivers ADD COLUMN dispatcher_hidden INTEGER NOT NULL DEFAULT 0").run();
+      }
       if (!knownDriverColumns.has("dispatcher_forced_offline")) {
         await env.DB.prepare("ALTER TABLE drivers ADD COLUMN dispatcher_forced_offline INTEGER NOT NULL DEFAULT 0").run();
       }
@@ -782,6 +787,50 @@ export default {
         return response({ status: "ok", review_status: decision });
       }
 
+      if (url.pathname === "/dispatcher/clients/block" && request.method === "POST") {
+        const dispatcherAuth = await requireDispatcher(request, env);
+        const b = await readJsonObject(request);
+        if (!b) return response({ status: "error", message: "Переданы неверные данные запроса." }, 400);
+        const uid = typeof b.uid === "string" ? b.uid.trim() : "";
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid) || isDispatcherUid(uid, env))
+          return response({ status: "error", message: "Укажите корректный аккаунт клиента." }, 400);
+        if (await driverRow(env, uid))
+          return response({ status: "error", message: "Аккаунт водителя нельзя блокировать как клиентский." }, 409);
+        const customer = await env.DB.prepare("SELECT 1 AS found FROM orders WHERE customer_uid=? LIMIT 1").bind(uid).first();
+        if (!customer) return response({ status: "error", message: "Клиент с заказами не найден." }, 404);
+        if (b.blocked === true) {
+          await env.DB.prepare("INSERT INTO blocked_clients (uid,reason,blocked_by,created_at) VALUES (?,?,?,unixepoch()) " +
+            "ON CONFLICT(uid) DO UPDATE SET reason=excluded.reason,blocked_by=excluded.blocked_by,created_at=unixepoch()")
+            .bind(uid, "Заблокирован диспетчером", dispatcherAuth.user.localId).run();
+          return response({ status: "ok", blocked: true });
+        }
+        if (b.blocked === false) {
+          await env.DB.prepare("DELETE FROM blocked_clients WHERE uid=?").bind(uid).run();
+          return response({ status: "ok", blocked: false });
+        }
+        return response({ status: "error", message: "Укажите действие блокировки." }, 400);
+      }
+
+      if (url.pathname === "/dispatcher/drivers/remove" && request.method === "POST") {
+        await requireDispatcher(request, env);
+        const b = await readJsonObject(request);
+        if (!b) return response({ status: "error", message: "Переданы неверные данные запроса." }, 400);
+        const uid = typeof b.uid === "string" ? b.uid.trim() : "";
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid) || isDispatcherUid(uid, env))
+          return response({ status: "error", message: "Укажите корректный аккаунт водителя." }, 400);
+        const driver = await env.DB.prepare("SELECT uid FROM drivers WHERE uid=? AND COALESCE(dispatcher_hidden,0)=0").bind(uid).first();
+        if (!driver) return response({ status: "error", message: "Водитель не найден в рабочем списке." }, 404);
+        const activeOrder = await env.DB.prepare("SELECT id FROM orders WHERE assigned_driver_uid=? AND status IN ('driver_assigned','arrived') LIMIT 1").bind(uid).first();
+        if (activeOrder) return response({ status: "error", message: "Нельзя удалить водителя с активным заказом. Сначала завершите или отмените поездку." }, 409);
+        const results = await env.DB.batch([
+          env.DB.prepare("UPDATE drivers SET approved=0,online=0,dispatcher_hidden=1,updated_at=unixepoch() WHERE uid=? AND COALESCE(dispatcher_hidden,0)=0").bind(uid),
+          env.DB.prepare("DELETE FROM driver_push_tokens WHERE driver_uid=?").bind(uid)
+        ]);
+        if (Number(results?.[0]?.meta?.changes || 0) !== 1)
+          return response({ status: "error", message: "Данные водителя изменились. Обновите список." }, 409);
+        return response({ status: "ok", hidden: true, history_preserved: true });
+      }
+
       if (url.pathname === "/drivers/approve" && request.method === "POST") {
         const auth = await requireDispatcher(request, env);
         const b = await readJsonObject(request);
@@ -1027,6 +1076,7 @@ export default {
           docs.license_url, docs.driver_photo_url, docs.car_photo_url, docs.submitted_at AS documents_submitted_at,
           docs.review_status, docs.rejection_reason, docs.reviewed_at, docs.local_transfer_request_id
           FROM drivers d LEFT JOIN driver_documents docs ON docs.driver_uid=d.uid
+          WHERE COALESCE(d.dispatcher_hidden,0)=0
           ORDER BY d.approved ASC, d.name ASC`).all();
         const orders = await env.DB.prepare(`SELECT o.id, o.firebase_order_id, o.customer_phone, o.pickup_address, o.pickup_lat, o.pickup_lng,
           o.destination_address, o.destination_lat, o.destination_lng, o.passenger_count, o.payment_method,
@@ -1052,6 +1102,30 @@ export default {
         const closedShifts = await env.DB.prepare(`SELECT ds.*, d.name AS driver_name, d.car_number
           FROM driver_shifts ds JOIN drivers d ON d.uid=ds.driver_uid
           ORDER BY ds.shift_date DESC, ds.closed_at DESC LIMIT 50`).all();
+
+        // Client rows are based on actual order history. Firebase Auth provides the registered name.
+        const clientRows = await env.DB.prepare(
+          "SELECT o.customer_uid AS uid, COUNT(*) AS order_count, MAX(o.created_at) AS last_order_at, " +
+          "MAX(COALESCE(NULLIF(p.phone,''),NULLIF(o.customer_phone,''))) AS client_phone, " +
+          "MAX(NULLIF(p.name,'')) AS client_name, b.reason AS blocked_reason, b.created_at AS blocked_at " +
+          "FROM orders o LEFT JOIN client_profiles p ON p.uid=o.customer_uid " +
+          "LEFT JOIN blocked_clients b ON b.uid=o.customer_uid " +
+          "WHERE o.customer_uid IS NOT NULL AND TRIM(o.customer_uid)<>'' " +
+          "GROUP BY o.customer_uid,b.reason,b.created_at ORDER BY last_order_at DESC LIMIT 200"
+        ).all();
+        const clients = (clientRows.results || []).map(row => {
+          const uid = String(row.uid || '');
+          const phone = String(row.client_phone || '');
+          return {
+            uid,
+            name: String(row.client_name || (phone ? "Клиент " + phone : "Клиент " + uid.slice(0, 7))),
+            phone,
+            order_count: Number(row.order_count || 0),
+            last_order_at: Number(row.last_order_at || 0),
+            blocked: Number(row.blocked_at || 0) > 0,
+            blocked_reason: row.blocked_reason || ""
+          };
+        });
         // Normalize SQLite integer flags before JSON serialization so Flutter
         // receives stable booleans for approval and online state.
         const driverRows = (drivers.results || []).map(d => ({
@@ -1059,7 +1133,7 @@ export default {
           approved: Number(d.approved) === 1,
           online: Number(d.online) === 1
         }));
-        return response({ status: "ok", drivers: driverRows, orders: orders.results || [],
+        return response({ status: "ok", drivers: driverRows, clients, orders: orders.results || [],
           today: today.results || [], earnings: earnings.results || [],
           closed_shifts: closedShifts.results || [], business_date: todayDate });
       }
@@ -1290,6 +1364,11 @@ export default {
         if (b.customerUid && b.customerUid !== auth.user.localId) {
           return response({ status: "error", message: "UID клиента не совпадает" }, 403);
         }
+        const blockedClient = await env.DB.prepare("SELECT reason FROM blocked_clients WHERE uid=?")
+          .bind(auth.user.localId).first();
+        if (blockedClient) {
+          return response({ status: "error", message: "Аккаунт заблокирован диспетчером. Новые заказы недоступны." }, 403);
+        }
         const pickup = typeof b.pickup === "string" ? b.pickup.trim() : "";
         const destination = typeof b.destination === "string" ? b.destination.trim() :
           (typeof b.dest === "string" ? b.dest.trim() : "");
@@ -1335,6 +1414,26 @@ export default {
         }
         if (existing.customer_uid !== auth.user.localId) {
           return response({ status: "error", message: "Заявка с таким номером уже принадлежит другому клиенту" }, 403);
+        }
+        const rawCustomerName = typeof b.customerName === "string" ? b.customerName.trim().replace(/\s+/g, " ") : "";
+        const rawCustomerPhone = typeof b.customerPhone === "string" ? b.customerPhone.trim() : "";
+        const phoneDigits = rawCustomerPhone.replace(/\D/g, "");
+        const customerName = rawCustomerName.length <= 80 && !hasForbiddenControlCharacters(rawCustomerName)
+          ? rawCustomerName : "";
+        const customerPhone = rawCustomerPhone.length <= 64 &&
+          !hasForbiddenControlCharacters(rawCustomerPhone) &&
+          (!rawCustomerPhone || (phoneDigits.length === 10 && phoneDigits.startsWith("0")) ||
+            (phoneDigits.length === 12 && phoneDigits.startsWith("996")))
+          ? rawCustomerPhone : "";
+        // A profile update is secondary: it must never turn a successfully
+        // published taxi order into an apparent failure for the passenger.
+        if (customerName || customerPhone) {
+          try {
+            await env.DB.prepare("INSERT INTO client_profiles (uid,name,phone,updated_at) VALUES (?,?,?,unixepoch()) " +
+              "ON CONFLICT(uid) DO UPDATE SET name=CASE WHEN excluded.name<>'' THEN excluded.name ELSE client_profiles.name END, " +
+              "phone=CASE WHEN excluded.phone<>'' THEN excluded.phone ELSE client_profiles.phone END, updated_at=unixepoch()")
+              .bind(auth.user.localId, customerName, customerPhone).run();
+          } catch (_) {}
         }
         if(Number(insertedOrder.meta?.changes||0)===1) {
           try { await notifyOnlineDriversOfNewOrder(env,{id:orderId,pickup,destination}); } catch (_) {}

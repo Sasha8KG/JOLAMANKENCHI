@@ -4,6 +4,7 @@ import 'package:sulyukta_taxi/services/dispatcher_overview_snapshot.dart';
 void main() {
   Map<String, dynamic> validPayload() => {
     'drivers': [{'uid': 'driver_1', 'online': 1}],
+    'clients': [{'uid': 'client_1', 'name': 'Айжан', 'order_count': 2}],
     'orders': [{'id': 'order_1', 'status': 'new'}],
     'today': [{'status': 'new', 'count': 2}],
     'earnings': [{'driver_uid': 'driver_1', 'earned_som': 500}],
@@ -15,11 +16,25 @@ void main() {
     test('accepts a complete valid dashboard response', () {
       final snapshot = DispatcherOverviewSnapshot.parse(validPayload());
       expect(snapshot.drivers.single['uid'], 'driver_1');
+      expect(snapshot.clients.single['uid'], 'client_1');
       expect(snapshot.orders.single['id'], 'order_1');
       expect(snapshot.today.single['count'], 2);
       expect(snapshot.earnings.single['earned_som'], 500);
       expect(snapshot.closedShifts, hasLength(1));
       expect(snapshot.businessDate, '2026-11-24');
+    });
+
+    test('accepts an older Worker response without the optional clients list', () {
+      final payload = validPayload()..remove('clients');
+      final snapshot = DispatcherOverviewSnapshot.parse(payload);
+      expect(snapshot.clients, isEmpty);
+    });
+
+    test('rejects duplicate client UIDs', () {
+      final payload = validPayload()..['clients'] = [
+        {'uid': 'client_1'}, {'uid': 'client_1'}
+      ];
+      expect(() => DispatcherOverviewSnapshot.parse(payload), throwsFormatException);
     });
 
     test('accepts an older Worker response without optional closed shift history', () {

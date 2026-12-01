@@ -2,6 +2,7 @@
 /// the last known-good screen state.
 class DispatcherOverviewSnapshot {
   final List<Map<String, dynamic>> drivers;
+  final List<Map<String, dynamic>> clients;
   final List<Map<String, dynamic>> orders;
   final List<Map<String, dynamic>> today;
   final List<Map<String, dynamic>> earnings;
@@ -10,6 +11,7 @@ class DispatcherOverviewSnapshot {
 
   const DispatcherOverviewSnapshot._({
     required this.drivers,
+    required this.clients,
     required this.orders,
     required this.today,
     required this.earnings,
@@ -18,6 +20,7 @@ class DispatcherOverviewSnapshot {
   });
 
   static const int maxDrivers = 1000;
+  static const int maxClients = 200;
   static const int maxOrders = 100;
   static const int maxTodayStatuses = 32;
   static const int maxEarningsRows = 1000;
@@ -25,6 +28,9 @@ class DispatcherOverviewSnapshot {
 
   static DispatcherOverviewSnapshot parse(Map<String, dynamic> payload) {
     final drivers = _readRows(payload, 'drivers', maxDrivers, 'uid');
+    final clients = payload['clients'] == null
+        ? <Map<String, dynamic>>[]
+        : _readRows(payload, 'clients', maxClients, 'uid');
     final orders = _readRows(payload, 'orders', maxOrders, 'id');
     final today = _readRows(payload, 'today', maxTodayStatuses);
     final earnings =
@@ -80,6 +86,7 @@ class DispatcherOverviewSnapshot {
 
     return DispatcherOverviewSnapshot._(
       drivers: List.unmodifiable(drivers),
+      clients: List.unmodifiable(clients),
       orders: List.unmodifiable(orders),
       today: List.unmodifiable(today),
       earnings: List.unmodifiable(earnings),

@@ -315,6 +315,82 @@ class DriverModel {
   String get fullCarInfo => '$carBrand ($carColor, $plateNumber)';
 }
 
+Future<void> showChangePasswordDialog(BuildContext context) async {
+  final currentController = TextEditingController();
+  final nextController = TextEditingController();
+  final confirmController = TextEditingController();
+  var saving = false;
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setDialogState) => AlertDialog(
+        title: const TaxiLocalizedText(russian: 'Изменить пароль', kyrgyz: 'Сырсөздү өзгөртүү'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: currentController, obscureText: true, autofillHints: const [AutofillHints.password],
+              decoration: const InputDecoration(label: TaxiLocalizedText(russian: 'Текущий пароль', kyrgyz: 'Учурдагы сырсөз'))),
+            const SizedBox(height: 10),
+            TextField(controller: nextController, obscureText: true, autofillHints: const [AutofillHints.newPassword],
+              decoration: const InputDecoration(label: TaxiLocalizedText(russian: 'Новый пароль', kyrgyz: 'Жаңы сырсөз'))),
+            const SizedBox(height: 10),
+            TextField(controller: confirmController, obscureText: true,
+              decoration: const InputDecoration(label: TaxiLocalizedText(russian: 'Повторите новый пароль', kyrgyz: 'Жаңы сырсөздү кайталаңыз'))),
+            const SizedBox(height: 6),
+            const TaxiLocalizedText(russian: 'Минимум 6 символов. Для подтверждения введите текущий пароль.',
+              kyrgyz: 'Кеминде 6 белги. Ырастоо үчүн учурдагы сырсөздү киргизиңиз.',
+              style: TextStyle(fontSize: 12, color: Colors.black54)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: saving ? null : () => Navigator.pop(dialogContext),
+            child: const TaxiLocalizedText(russian: 'Отмена', kyrgyz: 'Жокко чыгаруу')),
+          ElevatedButton(
+            onPressed: saving ? null : () async {
+              final current = currentController.text;
+              final next = nextController.text;
+              if (current.isEmpty || next.length < 6 || next != confirmController.text || next == current) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: TaxiText(
+                  'Проверьте пароль: новый пароль от 6 символов, поля должны совпадать и отличаться от текущего.')));
+                return;
+              }
+              setDialogState(() => saving = true);
+              try {
+                await FirebaseService.changePassword(currentPassword: current, newPassword: next);
+                if (!dialogContext.mounted) return;
+                Navigator.pop(dialogContext);
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: TaxiLocalizedText(russian: 'Пароль успешно изменён.', kyrgyz: 'Сырсөз ийгиликтүү өзгөртүлдү.')));
+              } on FirebaseAuthException catch (error) {
+                if (!dialogContext.mounted) return;
+                final message = switch (error.code) {
+                  'wrong-password' || 'invalid-credential' => 'Текущий пароль введён неверно.',
+                  'weak-password' => 'Новый пароль слишком простой.',
+                  'requires-recent-login' => 'Повторите вход и попробуйте изменить пароль ещё раз.',
+                  'too-many-requests' => 'Слишком много попыток. Попробуйте позже.',
+                  _ => 'Не удалось изменить пароль: ' + (error.message ?? error.code),
+                };
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: TaxiText(message)));
+                setDialogState(() => saving = false);
+              } catch (error) {
+                if (!dialogContext.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: TaxiText('Не удалось изменить пароль: $error')));
+                setDialogState(() => saving = false);
+              }
+            },
+            child: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const TaxiLocalizedText(russian: 'Сохранить пароль', kyrgyz: 'Сырсөздү сактоо'),
+          ),
+        ],
+      ),
+    ),
+  ).whenComplete(() {
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      currentController.dispose();
+      nextController.dispose();
+      confirmController.dispose();
+    });
+  });
+}
 class SessionGate extends StatefulWidget {
   const SessionGate({super.key});
 
@@ -543,6 +619,8 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
   late final AnimationController _entrance;
   late final Animation<double> _fade;
   late final Animation<double> _scale;
+  late final AnimationController _pulse;
+  late final Animation<double> _pulseScale;
 
   @override
   void initState() {
@@ -559,6 +637,11 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
       CurvedAnimation(parent: _entrance, curve: Curves.easeOutCubic),
     );
     _entrance.forward();
+    _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+    _pulseScale = Tween<double>(begin: 1.0, end: 1.025).animate(
+      CurvedAnimation(parent: _pulse, curve: Curves.easeInOut),
+    );
+    _pulse.repeat(reverse: true);
     _navigationTimer = Timer(const Duration(milliseconds: 4200), () {
       if (!mounted) return;
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -578,6 +661,7 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
     _navigationTimer?.cancel();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _entrance.dispose();
+    _pulse.dispose();
     super.dispose();
   }
 
@@ -593,17 +677,24 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
               opacity: _fade,
               child: ScaleTransition(
                 scale: _scale,
-                child: Semantics(
-                  label: 'ЖОЛ АМАН КЕНЧИ Такси',
-                  image: true,
-                  child: Image.asset(
-                    'assets/jak_splash_approved_2x.webp',
-                    fit: BoxFit.fill,
-                    alignment: Alignment.center,
-                    cacheWidth: (constraints.maxWidth * dpr)
-                        .round()
-                        .clamp(1, 1440)
-                        .toInt(),
+                child: AnimatedBuilder(
+                  animation: _pulseScale,
+                  child: Semantics(
+                    label: 'ЖОЛ АМАН КЕНЧИ Такси',
+                    image: true,
+                    child: Image.asset(
+                      'assets/jak_splash_approved_2x.webp',
+                      fit: BoxFit.fill,
+                      alignment: Alignment.center,
+                      cacheWidth: (constraints.maxWidth * dpr)
+                          .round()
+                          .clamp(1, 1440)
+                          .toInt(),
+                    ),
+                  ),
+                  builder: (context, child) => Transform.scale(
+                    scale: _pulseScale.value,
+                    child: child,
                   ),
                 ),
               ),
@@ -2030,6 +2121,8 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
       final orderData = <String, dynamic>{
         'id': orderId,
         'customerUid': FirebaseService.auth.currentUser!.uid,
+        'customerName': client.name,
+        'customerPhone': client.phone,
         'pickup': 'Точка подачи на карте — Сулюкта',
         'pickupLat': pickupLat,
         'pickupLng': pickupLng,
@@ -2442,6 +2535,11 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
         foregroundColor: const Color(0xFF171717),
         elevation: 3,
         actions: [
+          IconButton(
+            tooltip: 'Изменить пароль',
+            onPressed: () => showChangePasswordDialog(context),
+            icon: const Icon(Icons.password_rounded),
+          ),
           const Padding(
             padding: EdgeInsets.only(right: 4),
             child: TaxiLanguageSwitcher(),
@@ -4402,6 +4500,11 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
         backgroundColor: const Color(0xFF087A42),
         foregroundColor: Colors.white,
         actions: [
+          IconButton(
+            tooltip: 'Изменить пароль',
+            onPressed: () => showChangePasswordDialog(context),
+            icon: const Icon(Icons.password_rounded),
+          ),
           const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: TaxiLanguageSwitcher()),
           Tooltip(
             message: !_driverWantsOnline
@@ -4614,6 +4717,7 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _drivers = [];
+  List<Map<String, dynamic>> _clients = [];
   List<Map<String, dynamic>> _orders = [];
   List<Map<String, dynamic>> _cancellations = [];
   bool _hasMoreCancellations = false;
@@ -4751,6 +4855,7 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
         _intercityFareSom = (tariffs['intercity_fare_som'] as num?)?.toInt() ?? 0;
         _dispatcherPhones = dispatcherPhones;
         _drivers = snapshot.drivers.map((e) => Map<String, dynamic>.from(e)).toList();
+        _clients = snapshot.clients.map((e) => Map<String, dynamic>.from(e)).toList();
         _orders = snapshot.orders.map((e) => Map<String, dynamic>.from(e)).toList();
         _today = snapshot.today.map((e) => Map<String, dynamic>.from(e)).toList();
         _earnings = snapshot.earnings.map((e) => Map<String, dynamic>.from(e)).toList();
@@ -4954,6 +5059,101 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
           style: TextStyle(fontSize: 12, color: Colors.black54)),
       ]),
     ));
+  }
+
+  Future<void> _showDriverDetails(Map<String, dynamic> driver) async {
+    final uid = (driver['uid'] ?? '').toString();
+    final online = driver['online'] == true;
+    final latitude = driver['latitude'];
+    final longitude = driver['longitude'];
+    final reviewStatus = (driver['review_status'] ?? 'not_submitted').toString();
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: TaxiText((driver['name'] ?? 'Водитель').toString()),
+        content: SingleChildScrollView(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            TaxiText('Телефон: ' + (driver['phone'] ?? '—').toString()),
+            TaxiText('Автомобиль: ' + (driver['car_model'] ?? '—').toString()),
+            TaxiText('Государственный номер: ' + (driver['car_number'] ?? '—').toString()),
+            TaxiText('Статус: ' + (driver['approved'] == true ? 'Допущен' : 'Не одобрен')),
+            TaxiText('Линия: ' + (online ? 'На линии' : 'Не на линии')),
+            TaxiText('Проверка документов: ' + reviewStatus),
+            if ((driver['active_order_id'] ?? '').toString().isNotEmpty)
+              TaxiText('Активный заказ: ' + driver['active_order_id'].toString()),
+            if (latitude is num && longitude is num)
+              TaxiText('GPS: ' + latitude.toStringAsFixed(5) + ', ' + longitude.toStringAsFixed(5)),
+            const SizedBox(height: 10),
+            const TaxiText('Документы и фотографии', style: TextStyle(fontWeight: FontWeight.bold)),
+            Wrap(spacing: 8, runSpacing: 6, children: [
+              _documentLink('Удостоверение', driver['license_url'], driverUid: uid, documentType: 'license'),
+              _documentLink('Фото водителя', driver['driver_photo_url'], driverUid: uid, documentType: 'driver_photo'),
+              _documentLink('Фото автомобиля', driver['car_photo_url'], driverUid: uid, documentType: 'car_photo'),
+            ]),
+          ],
+        )),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext),
+          child: const TaxiLocalizedText(russian: 'Закрыть', kyrgyz: 'Жабуу'))],
+      ),
+    );
+  }
+
+  Future<void> _removeDriver(Map<String, dynamic> driver) async {
+    final uid = (driver['uid'] ?? '').toString().trim();
+    if (uid.isEmpty || _working) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const TaxiLocalizedText(russian: 'Удалить водителя из списка?', kyrgyz: 'Айдоочуну тизмеден өчүрөсүзбү?'),
+        content: const TaxiLocalizedText(
+          russian: 'Водитель будет скрыт из рабочего списка и отключён от линии. История поездок и финансовые записи сохранятся. При активном заказе удаление не выполняется.',
+          kyrgyz: 'Айдоочу иш тизмесинен жашырылып, линиядан чыгарылат. Жол жүрүүлөрдүн жана каржы жазууларынын тарыхы сакталат. Активдүү буйрутма болсо өчүрүү аткарылбайт.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const TaxiLocalizedText(russian: 'Отмена', kyrgyz: 'Жокко чыгаруу')),
+          ElevatedButton(onPressed: () => Navigator.pop(dialogContext, true), child: const TaxiLocalizedText(russian: 'Удалить из списка', kyrgyz: 'Тизмеден өчүрүү')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _working = true);
+    try {
+      await WorkerApi.removeDriver(uid: uid);
+      await _load();
+      if (mounted) _notice('Водитель скрыт из рабочего списка. История поездок сохранена.');
+    } catch (error) {
+      if (mounted) _notice(error.toString());
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _setClientBlocked(Map<String, dynamic> client, bool blocked) async {
+    final uid = (client['uid'] ?? '').toString().trim();
+    if (uid.isEmpty || _working) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: TaxiText(blocked ? 'Заблокировать клиента?' : 'Разблокировать клиента?'),
+        content: TaxiText(blocked
+          ? 'Клиент не сможет отправлять новые заказы. История прежних поездок останется в базе.'
+          : 'Клиент снова сможет оформлять заказы.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const TaxiLocalizedText(russian: 'Отмена', kyrgyz: 'Жокко чыгаруу')),
+          ElevatedButton(onPressed: () => Navigator.pop(dialogContext, true), child: TaxiText(blocked ? 'Заблокировать' : 'Разблокировать')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _working = true);
+    try {
+      await WorkerApi.setClientBlocked(uid: uid, blocked: blocked);
+      await _load();
+      if (mounted) _notice(blocked ? 'Клиент заблокирован. Новые заказы запрещены.' : 'Клиент разблокирован.');
+    } catch (error) {
+      if (mounted) _notice(error.toString());
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
   }
 
   Future<void> _approve(Map<String, dynamic> driver, bool approved) async {
@@ -5585,6 +5785,11 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
         backgroundColor: const Color(0xFF087A42),
         foregroundColor: Colors.white,
         actions: [
+          IconButton(
+            tooltip: 'Изменить пароль',
+            onPressed: () => showChangePasswordDialog(context),
+            icon: const Icon(Icons.password_rounded),
+          ),
           const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: TaxiLanguageSwitcher()),
           IconButton(onPressed: _working ? null : _load, icon: const Icon(Icons.refresh), tooltip: 'Обновить'),
           IconButton(
@@ -5682,9 +5887,57 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                         icon: const Icon(Icons.groups_outlined),
                         label: const TaxiText('ВОДИТЕЛИ ТАКСОПАРКА'),
                       ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 15)),
+                        onPressed: () => setState(() => _activeDispatcherWindow = 'clients'),
+                        icon: const Icon(Icons.people_alt_outlined),
+                        label: const TaxiText('КЛИЕНТЫ ТАКСОПАРКА'),
+                      ),
                     ]),
                   ),
                 ),
+                ],
+                if (_activeDispatcherWindow == 'clients') ...[
+                  _dispatcherWindowReturnButton(),
+                  _sectionTitle('Клиенты, оформлявшие заказы', Icons.people_alt_outlined),
+                  if (_clients.isEmpty)
+                    const TaxiLocalizedText(russian: 'В базе пока нет клиентов с заказами.', kyrgyz: 'Базада азырынча буйрутма берген кардарлар жок.'),
+                  ..._clients.map((client) {
+                    final blocked = client['blocked'] == true;
+                    final uid = (client['uid'] ?? '').toString();
+                    final lastAt = (client['last_order_at'] as num?)?.toInt();
+                    final lastText = lastAt == null || lastAt <= 0 ? '—' :
+                      DateTime.fromMillisecondsSinceEpoch(lastAt * 1000).toLocal().toString().substring(0, 16);
+                    return Card(child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Icon(blocked ? Icons.person_off_outlined : Icons.person_outline,
+                            color: blocked ? Colors.red : const Color(0xFF087A42)),
+                          const SizedBox(width: 8),
+                          Expanded(child: TaxiText((client['name'] ?? 'Клиент').toString(),
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                          if (blocked) const TaxiText('ЗАБЛОКИРОВАН', style: TextStyle(color: Colors.red, fontSize: 11, fontWeight: FontWeight.bold)),
+                        ]),
+                        if ((client['phone'] ?? '').toString().isNotEmpty)
+                          TaxiText('Телефон: ' + client['phone'].toString()),
+                        TaxiText('Заказов: ' + (client['order_count'] ?? 0).toString()),
+                        TaxiText('Последний заказ: ' + lastText),
+                        TaxiText('UID: ' + uid, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                        if (blocked && (client['blocked_reason'] ?? '').toString().isNotEmpty)
+                          TaxiText('Причина: ' + client['blocked_reason'].toString()),
+                        const SizedBox(height: 8),
+                        SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                          onPressed: _working ? null : () => _setClientBlocked(client, !blocked),
+                          icon: Icon(blocked ? Icons.lock_open : Icons.block),
+                          label: TaxiLocalizedText(
+                            russian: blocked ? 'РАЗБЛОКИРОВАТЬ КЛИЕНТА' : 'ЗАБЛОКИРОВАТЬ КЛИЕНТА',
+                            kyrgyz: blocked ? 'КАРДАРДЫН БӨГӨТҮН АЧУУ' : 'КАРДАРДЫ БӨГӨТТӨӨ'),
+                        )),
+                      ]),
+                    ));
+                  }),
                 ],
                 if (_activeDispatcherWindow == 'drivers') ...[
                 _dispatcherWindowReturnButton(),
@@ -5792,17 +6045,22 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                             runSpacing: 6,
                             alignment: WrapAlignment.end,
                             children: [
+                              OutlinedButton.icon(
+                                onPressed: _working ? null : () => _showDriverDetails(d),
+                                icon: const Icon(Icons.badge_outlined, size: 17),
+                                label: const TaxiText('ПОДРОБНЕЕ'),
+                              ),
                               if (online)
                                 OutlinedButton.icon(
                                   onPressed: _working ? null : () => _forceDriverOffline(d),
                                   icon: const Icon(Icons.power_settings_new, size: 17),
-                                  label: const Text('СНЯТЬ С ЛИНИИ'),
+                                  label: const TaxiText('СНЯТЬ С ЛИНИИ'),
                                 ),
                               if (approved)
                                 OutlinedButton.icon(
                                   onPressed: _working ? null : () => _approve(d, false),
                                   icon: const Icon(Icons.block, color: Colors.red),
-                                  label: const Text('ОТКЛЮЧИТЬ ДОПУСК'),
+                                  label: const TaxiText('ОТКЛЮЧИТЬ ДОПУСК'),
                                 )
                               else if (reviewStatus == 'approved')
                                 ElevatedButton.icon(
@@ -5813,7 +6071,7 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                                   ),
                                   onPressed: _working ? null : () => _approve(d, true),
                                   icon: const Icon(Icons.check_circle, size: 18),
-                                  label: const Text('ВОССТАНОВИТЬ ДОПУСК'),
+                                  label: const TaxiText('ВОССТАНОВИТЬ ДОПУСК'),
                                 )
                               else
                                 Row(
@@ -5824,9 +6082,14 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                                       color: reviewStatus == 'pending' ? Colors.orange : Colors.redAccent,
                                     ),
                                     const SizedBox(width: 6),
-                                    Text(reviewStatus == 'pending' ? 'Ожидает проверки' : 'Нет допуска'),
+                                    TaxiText(reviewStatus == 'pending' ? 'Ожидает проверки' : 'Нет допуска'),
                                   ],
                                 ),
+                              OutlinedButton.icon(
+                                onPressed: _working ? null : () => _removeDriver(d),
+                                icon: const Icon(Icons.delete_outline, color: Colors.red, size: 17),
+                                label: const TaxiText('УДАЛИТЬ ИЗ СПИСКА'),
+                              ),
                             ],
                           ),
                         ],
