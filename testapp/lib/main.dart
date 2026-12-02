@@ -4039,6 +4039,73 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
     }
   }
 
+  Future<void> _showDriverMapOrderDetails(
+    Map<String, dynamic> order, {
+    required bool assigned,
+  }) async {
+    if (!mounted) return;
+    String value(Object? raw, {String fallback = 'Не указано'}) {
+      final text = (raw ?? '').toString().trim();
+      return text.isEmpty ? fallback : text;
+    }
+
+    final id = _serverOrderId(order);
+    final customerName = value(order['customer_name'], fallback: '');
+    final customerPhone = value(order['customer_phone'], fallback: '');
+    final comment = value(order['comment'], fallback: '');
+    final isKyrgyz = TaxiLanguage.isKyrgyz;
+    final details = <Widget>[
+      TaxiText('${isKyrgyz ? 'Буйрутма №' : 'Заказ №'}${id.isEmpty ? '—' : id}',
+          style: const TextStyle(fontWeight: FontWeight.w800)),
+      TaxiText('${isKyrgyz ? 'Алуу жери' : 'Место подачи'}: ${value(order['pickup_address'], fallback: isKyrgyz ? 'Картадагы чекит' : 'Точка на карте')}'),
+      TaxiText('${isKyrgyz ? 'Бара турган жери' : 'Пункт назначения'}: ${value(order['destination_address'])}'),
+      TaxiText('${isKyrgyz ? 'Жүргүнчүлөр' : 'Пассажиров'}: ${value(order['passenger_count'], fallback: '1')}'),
+      TaxiText('${isKyrgyz ? 'Төлөм' : 'Оплата'}: ${value(order['payment_method'])}'),
+      TaxiText('${isKyrgyz ? 'Тариф' : 'Тариф'}: ${value(order['tariff_type'])}'),
+      if (customerName.isNotEmpty)
+        TaxiText('${isKyrgyz ? 'Кардар' : 'Клиент'}: $customerName'),
+      if (customerPhone.isNotEmpty)
+        TaxiText('${isKyrgyz ? 'Телефон' : 'Телефон'}: $customerPhone'),
+      if (comment.isNotEmpty)
+        TaxiText('${isKyrgyz ? 'Комментарий' : 'Комментарий'}: $comment'),
+      TaxiText('${isKyrgyz ? 'Абалы' : 'Статус'}: ${value(order['status'], fallback: assigned ? (isKyrgyz ? 'Дайындалган' : 'Назначен') : (isKyrgyz ? 'Ачык' : 'Открыт'))}'),
+    ];
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: TaxiLocalizedText(
+          russian: assigned ? 'Назначенный заказ' : 'Новый заказ',
+          kyrgyz: assigned ? 'Дайындалган буйрутма' : 'Жаңы буйрутма',
+        ),
+        content: SizedBox(
+          width: 380,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < details.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 9),
+                  details[i],
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: TaxiLocalizedText(
+              russian: 'Закрыть',
+              kyrgyz: 'Жабуу',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   LatLng? _orderPickup(Map<String, dynamic> order) {
     final lat = double.tryParse((order['pickup_lat'] ?? '').toString());
     final lng = double.tryParse((order['pickup_lng'] ?? '').toString());
@@ -4717,17 +4784,31 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
                           child: const Icon(Icons.local_taxi, color: Color(0xFFFFD400), size: 27),
                         ),
                       ),
-                    ..._serverOpenOrders.map((item) => _orderPickup(item)).whereType<LatLng>().map((point) => Marker(
-                      point: point,
-                      width: 42,
-                      height: 42,
-                      child: Container(decoration: BoxDecoration(color: const Color(0xFF171717), shape: BoxShape.circle, border: Border.all(color: const Color(0xFFFFD400), width: 2)), child: const Icon(Icons.location_on, color: Color(0xFFFFD400), size: 27)),
+                    ..._serverOpenOrders.where((item) => _orderPickup(item) != null).map((item) => Marker(
+                      point: _orderPickup(item)!,
+                      width: 46,
+                      height: 46,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _showDriverMapOrderDetails(item, assigned: false),
+                        child: Container(
+                          decoration: BoxDecoration(color: const Color(0xFF171717), shape: BoxShape.circle, border: Border.all(color: const Color(0xFFFFD400), width: 2)),
+                          child: const Icon(Icons.location_on, color: Color(0xFFFFD400), size: 29),
+                        ),
+                      ),
                     )),
-                    ..._serverAssignedOrders.map((item) => _orderPickup(item)).whereType<LatLng>().map((point) => Marker(
-                      point: point,
-                      width: 42,
-                      height: 42,
-                      child: Container(decoration: BoxDecoration(color: const Color(0xFFFFD400), shape: BoxShape.circle, border: Border.all(color: const Color(0xFF171717), width: 2)), child: const Icon(Icons.flag, color: Color(0xFF171717), size: 25)),
+                    ..._serverAssignedOrders.where((item) => _orderPickup(item) != null).map((item) => Marker(
+                      point: _orderPickup(item)!,
+                      width: 46,
+                      height: 46,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _showDriverMapOrderDetails(item, assigned: true),
+                        child: Container(
+                          decoration: BoxDecoration(color: const Color(0xFFFFD400), shape: BoxShape.circle, border: Border.all(color: const Color(0xFF171717), width: 2)),
+                          child: const Icon(Icons.flag, color: Color(0xFF171717), size: 27),
+                        ),
+                      ),
                     )),
                   ],
                 ),

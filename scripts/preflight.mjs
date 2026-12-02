@@ -512,6 +512,11 @@ check('Dispatcher archive API is connected to the Flutter panel',
 check('Assigned active orders are fetched separately from open offers', openOrdersRoute.includes('const assignedOrders = await env.DB.prepare'));
 check('Assigned active orders remain visible even when open-offer GPS is stale', openOrdersRoute.includes("status IN ('driver_assigned','arrived') AND assigned_driver_uid=?"));
 check('Driver API response keeps open and assigned order lists separate', openOrdersRoute.includes('orders: open.results || [], assignedOrders: assignedOrders.results || []'));
+check('Driver open and assigned order payloads include passenger name and phone for map details',
+  (openOrdersRoute.match(/AS customer_name/g) || []).length >= 2 &&
+  (openOrdersRoute.match(/AS customer_phone/g) || []).length >= 2 &&
+  (openOrdersRoute.match(/LEFT JOIN client_profiles p ON p.uid=o.customer_uid/g) || []).length >= 2 &&
+  openOrdersRoute.includes('o.comment'));
 check('Driver UI clears open offers when the driver manually goes offline', app.includes('_driverWantsOnline = false;') && app.includes('_serverOpenOrders = [];'));
 check('Driver order polling can restore assigned trips while offline', app.includes('if (_ordersPollInProgress) {') && app.includes('unawaited(_pollServerOrders());'))
 
@@ -870,6 +875,8 @@ check("Driver approach route is high-contrast gold", /PolylineLayer\(polylines: 
 check("Driver marker has black and gold frame", /color: const Color\(0xFF171717\), shape: BoxShape\.circle, border: Border\.all\(color: const Color\(0xFFFFD400\)/.test(driverUi));
 check("Open pickup marker uses branded gold pin", /color: const Color\(0xFFFFD400\), shape: BoxShape\.circle, border: Border\.all\(color: const Color\(0xFF171717\)/.test(driverUi));
 check("Assigned pickup marker uses contrasting gold flag", driverUi.includes("child: const Icon(Icons.flag, color: Color(0xFF171717), size: 25)"));
+check("Driver open pickup markers respond to taps and show the selected order details", driverUi.includes("onTap: () => _showDriverMapOrderDetails(item, assigned: false)") && driverUi.includes("customer_phone") && driverUi.includes("destination_address"));
+check("Driver assigned pickup markers open the matching assigned order details", driverUi.includes("onTap: () => _showDriverMapOrderDetails(item, assigned: true)") && driverUi.includes("Назначенный заказ"));
 check("Driver order panel uses light surface with green accent", /decoration: BoxDecoration\(color: const Color\(0xFFFFFEFA\), border: Border\(top: BorderSide\(color: const Color\(0xFF087A42\)/.test(driverUi));
 check("Driver panel title uses green and supports live localization", driverUi.includes("TaxiLocalizedText(russian: 'Заказы и их статусы обновляются с сервера'") && driverUi.includes('fontSize: 14, color: Color(0xFF087A42)'));
 check("Assigned order heading is localized and retains the driver accent", driverUi.includes("TaxiLocalizedText(russian: 'ВАШ НАЗНАЧЕННЫЙ ЗАКАЗ'") && driverUi.includes('color: Color(0xFF087A42)'));

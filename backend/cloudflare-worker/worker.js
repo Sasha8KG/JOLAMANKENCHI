@@ -1581,9 +1581,12 @@ export default {
           syncResults.push({ id: o.firebase_order_id, ...patch });
         }
         const openNow = Math.floor(Date.now() / 1000);
-        const open = await env.DB.prepare(`SELECT id, firebase_order_id, pickup_address, pickup_lat, pickup_lng,
-          destination_address, destination_lat, destination_lng, passenger_count, payment_method, tariff_type, comment,
-          created_at, response_deadline, status FROM orders o WHERE status='new'
+        const open = await env.DB.prepare(`SELECT o.id, o.firebase_order_id,
+          COALESCE(NULLIF(p.name,''), NULLIF(o.customer_name,''), '') AS customer_name,
+          COALESCE(NULLIF(o.customer_phone,''), NULLIF(p.phone,''), '') AS customer_phone,
+          o.pickup_address, o.pickup_lat, o.pickup_lng, o.destination_address, o.destination_lat, o.destination_lng,
+          o.passenger_count, o.payment_method, o.tariff_type, o.comment, o.created_at, o.response_deadline, o.status
+          FROM orders o LEFT JOIN client_profiles p ON p.uid=o.customer_uid WHERE o.status='new'
           AND EXISTS (SELECT 1 FROM drivers available_driver WHERE available_driver.uid=?
             AND available_driver.approved=1 AND available_driver.online=1
             AND available_driver.latitude BETWEEN -90 AND 90
@@ -1596,9 +1599,13 @@ export default {
             auth.user.localId, openNow - 60, openNow,
             auth.user.localId, auth.user.localId
           ).all();
-        const assignedOrders = await env.DB.prepare(`SELECT id, firebase_order_id, pickup_address, pickup_lat, pickup_lng,
-          destination_address, destination_lat, destination_lng, passenger_count, payment_method, tariff_type, comment,
-          assigned_at, status FROM orders WHERE status IN ('driver_assigned','arrived') AND assigned_driver_uid=? ORDER BY assigned_at DESC LIMIT 1`)
+        const assignedOrders = await env.DB.prepare(`SELECT o.id, o.firebase_order_id,
+          COALESCE(NULLIF(p.name,''), NULLIF(o.customer_name,''), '') AS customer_name,
+          COALESCE(NULLIF(o.customer_phone,''), NULLIF(p.phone,''), '') AS customer_phone,
+          o.pickup_address, o.pickup_lat, o.pickup_lng, o.destination_address, o.destination_lat, o.destination_lng,
+          o.passenger_count, o.payment_method, o.tariff_type, o.comment, o.assigned_at, o.status
+          FROM orders o LEFT JOIN client_profiles p ON p.uid=o.customer_uid
+          WHERE o.status IN ('driver_assigned','arrived') AND o.assigned_driver_uid=? ORDER BY o.assigned_at DESC LIMIT 1`)
           .bind(auth.user.localId).all();
         return response({ status: "ok", orders: open.results || [], assignedOrders: assignedOrders.results || [], firebaseSync: syncResults });
       }
