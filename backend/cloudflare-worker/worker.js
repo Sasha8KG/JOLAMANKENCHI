@@ -74,6 +74,15 @@ async function ensureOrderCustomerPhoneColumn(env) {
     if (!message.includes("duplicate column")) throw error;
   }
 }
+async function ensureOrderCustomerNameColumn(env) {
+  const columns = await env.DB.prepare("PRAGMA table_info(orders)").all();
+  if ((columns.results || []).some(column => column.name === "customer_name")) return;
+  try { await env.DB.prepare("ALTER TABLE orders ADD COLUMN customer_name TEXT").run(); }
+  catch (error) {
+    const message = String(error && error.message ? error.message : error).toLowerCase();
+    if (!message.includes("duplicate column")) throw error;
+  }
+}
 function isDispatcherUid(uid, env) {
   const configured = typeof env?.DISPATCHER_UIDS === "string"
     ? env.DISPATCHER_UIDS.split(/[\s,;]+/)
@@ -443,6 +452,7 @@ export default {
         phone TEXT NOT NULL
       )`).run();
       await ensureOrderCustomerPhoneColumn(env);
+      await ensureOrderCustomerNameColumn(env);
       if (url.pathname === "/public/dispatcher-phones" && request.method === "GET") {
         const rows = await env.DB.prepare("SELECT phone FROM dispatcher_phone_numbers ORDER BY slot ASC").all();
         return response({ status: "ok", phones: (rows.results || []).map(row => String(row.phone || "")).filter(Boolean) });
@@ -1147,7 +1157,7 @@ export default {
           WHERE COALESCE(d.dispatcher_hidden,0)=0
           ORDER BY d.approved ASC, d.name ASC`).all();
         const orders = await env.DB.prepare(`SELECT o.id, o.firebase_order_id, o.customer_uid, o.customer_phone,
-          p.name AS customer_name, o.pickup_address, o.pickup_lat, o.pickup_lng,
+          COALESCE(NULLIF(p.name,''), NULLIF(o.customer_name,''), '') AS customer_name, o.pickup_address, o.pickup_lat, o.pickup_lng,
           o.destination_address, o.destination_lat, o.destination_lng, o.passenger_count, o.payment_method,
           o.tariff_type, o.comment, o.status, o.created_at, o.assigned_at, o.assigned_driver_uid,
           d.name AS driver_name, d.car_number AS driver_car_number
@@ -1185,7 +1195,7 @@ export default {
           "LEFT JOIN hidden_clients h ON h.uid=p.uid LEFT JOIN deleted_clients dc ON dc.uid=p.uid " +
           "WHERE h.uid IS NULL AND dc.uid IS NULL GROUP BY p.uid,p.name,p.phone,b.reason,b.created_at,p.updated_at " +
           "UNION ALL " +
-          "SELECT o.customer_uid AS uid, '' AS client_name, MAX(o.customer_phone) AS client_phone, " +
+          "SELECT o.customer_uid AS uid, COALESCE((SELECT oo.customer_name FROM orders oo WHERE oo.customer_uid=o.customer_uid AND TRIM(COALESCE(oo.customer_name,''))<>'' ORDER BY oo.created_at DESC LIMIT 1),'') AS client_name, MAX(o.customer_phone) AS client_phone, " +
           "COUNT(o.id) AS order_count, MAX(o.created_at) AS last_order_at, " +
           "b.reason AS blocked_reason, b.created_at AS blocked_at, MAX(o.created_at) AS registered_at " +
           "FROM orders o LEFT JOIN blocked_clients b ON b.uid=o.customer_uid " +
@@ -1508,6 +1518,13 @@ export default {
           (!rawCustomerPhone || (phoneDigits.length === 10 && phoneDigits.startsWith("0")) ||
             (phoneDigits.length === 12 && phoneDigits.startsWith("996")))
           ? rawCustomerPhone : "";
+        // Keep the passenger's name and phone on the order itself as well as
+        // in the profile. This preserves the correct name in dispatcher history
+        // even if the profile is later edited or removed.
+        try {
+          await env.DB.prepare("UPDATE orders SET customer_name=CASE WHEN ?<>'' THEN ? ELSE COALESCE(customer_name,'') END, customer_phone=CASE WHEN ?<>'' THEN ? ELSE COALESCE(customer_phone,'') END WHERE firebase_order_id=? AND customer_uid=?")
+            .bind(customerName, customerName, customerPhone, customerPhone, orderId, auth.user.localId).run();
+        } catch (_) {}
         // A profile update is secondary: it must never turn a successfully
         // published taxi order into an apparent failure for the passenger.
         if (customerName || customerPhone) {

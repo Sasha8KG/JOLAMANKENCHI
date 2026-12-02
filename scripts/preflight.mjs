@@ -1180,12 +1180,7 @@ check('Client display name and Kyrgyz phone are saved in the registered-client d
   worker.includes('INSERT INTO client_profiles') &&
   worker.includes('FROM client_profiles p LEFT JOIN orders o'));
 
-for (const item of checks) {
-  process.stdout.write(`${item.ok ? 'PASS' : 'FAIL'}  ${item.label}\n`);
-}
-const failed = checks.filter((item) => !item.ok);
-process.stdout.write(`\nPreflight: ${checks.length - failed.length}/${checks.length} checks passed.\n`);
-if (failed.length) process.exitCode = 1;
+
 
 
 
@@ -1196,10 +1191,25 @@ check('Dispatcher driver window uses a numbered table with contact, car, approva
   app.includes("DataColumn(label: Text('Документы'))") &&
   app.includes("_sectionTitle('Водители таксопарка'"));
 check('Dispatcher orders include the registered client name and phone from client profile',
-  worker.includes('p.name AS customer_name') &&
+  worker.includes("COALESCE(NULLIF(p.name,''), NULLIF(o.customer_name,''), '') AS customer_name") &&
   worker.includes('LEFT JOIN client_profiles p ON p.uid=o.customer_uid') &&
   app.includes("final clientName = (o['customer_name'] ?? '').toString().trim()") &&
   app.includes("Имя клиента не указано"));
 check('Client directory never exposes a shortened Firebase UID as a display name',
   worker.includes('name: String(row.client_name || "Имя не указано")') &&
   !worker.includes('"Клиент " + uid.slice(0, 7)'));
+
+check('Dispatcher order names are stored on each order and fall back to the current client profile',
+  worker.includes('ensureOrderCustomerNameColumn(env)') &&
+  worker.includes('ADD COLUMN customer_name TEXT') &&
+  worker.includes('SET customer_name=CASE WHEN ?') &&
+  worker.includes("COALESCE(NULLIF(p.name,''), NULLIF(o.customer_name,''), '') AS customer_name") &&
+  worker.includes('SELECT oo.customer_name FROM orders oo') &&
+  app.includes("final clientName = (o['customer_name'] ?? '').toString().trim()"));
+
+for (const item of checks) {
+  process.stdout.write(`${item.ok ? 'PASS' : 'FAIL'}  ${item.label}\n`);
+}
+const failed = checks.filter((item) => !item.ok);
+process.stdout.write(`\nPreflight: ${checks.length - failed.length}/${checks.length} checks passed.\n`);
+if (failed.length) process.exitCode = 1;
