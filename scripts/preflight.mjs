@@ -141,7 +141,7 @@ check('Driver clears stale offers and route after approval is denied',
   app.includes('_driverApproachRoute = null;'));
 check('Open orders require an approved online driver', worker.includes('url.pathname === "/orders/open"') && worker.includes('requireApprovedDriver(request, env, true)'));
 check('Open offers exclude drivers with an active order', worker.includes("active.assigned_driver_uid=?") && worker.includes("active.status IN ('driver_assigned','arrived')"));
-check('Assigned orders are limited to active states', worker.includes("status IN ('driver_assigned','arrived') AND assigned_driver_uid=?"));
+check('Assigned orders are limited to active states', worker.includes("o.status IN ('driver_assigned','arrived') AND o.assigned_driver_uid=?"));
 check('Self-selection requires an approved online driver', worker.includes('url.pathname === "/orders/respond"') && worker.includes('requireApprovedDriver(request, env, true)'));
 check('Self-selection rejects a second active order', worker.includes('Сначала завершите текущий заказ.'));
 check('Dispatcher overview reports each driver active order for safe assignment filtering', worker.includes('AS active_order_id') && worker.includes("active.status IN ('driver_assigned','arrived')"));
@@ -474,7 +474,7 @@ const driverDisposeBlock = driverDisposeStart >= 0 && driverDisposeEnd > driverD
 check('Leaving the live driver screen marks the driver offline', driverDisposeBlock.includes('WorkerApi.setDriverOnline(online: false)'));
 check('Driver order polling runs every five seconds', app.includes('Timer.periodic(const Duration(seconds: 5), (_) {') && app.includes('_pollServerOrders();'));
 check('Open-order endpoint requires an approved online driver', worker.includes('url.pathname === "/orders/open"') && worker.includes('requireApprovedDriver(request, env, true)'));
-check('Open-order query returns only unassigned new orders', worker.includes("FROM orders o WHERE status='new'"));
+check('Open-order query returns only unassigned new orders', worker.includes("FROM orders o LEFT JOIN client_profiles p ON p.uid=o.customer_uid WHERE o.status='new'"));
 check('Open-order query excludes a driver with an active assigned trip', worker.includes("active.assigned_driver_uid=?") && worker.includes("active.status IN ('driver_assigned','arrived')"));
 
 // Open offers are visible only while the requesting driver has fresh, valid GPS.
@@ -494,7 +494,7 @@ check('Open-order offers reject GPS timestamps older than 60 seconds', openOrder
 check('Open-order offers reject future GPS timestamps', openOrdersQuery.includes('available_driver.location_updated_at BETWEEN ? AND ?') && openOrdersRoute.includes('openNow,'));
 check('Open-order offers bind the authenticated driver UID to the profile filter', openOrdersQuery.includes('.bind(\n            auth.user.localId, openNow - 60, openNow,'));
 check('Open-order offers bind both active-trip and refusal exclusions', openOrdersQuery.includes('auth.user.localId, auth.user.localId\n          ).all()'));
-check('Open-order offers remain limited to new unassigned orders', openOrdersQuery.includes("FROM orders o WHERE status='new'"));
+check('Open-order offers remain limited to new unassigned orders', openOrdersQuery.includes("FROM orders o LEFT JOIN client_profiles p ON p.uid=o.customer_uid WHERE o.status='new'"));
 check('Open-order offers continue excluding active trips', openOrdersQuery.includes("active.status IN ('driver_assigned','arrived')"));
 check('Open-order offers continue respecting driver refusals', openOrdersQuery.includes('order_refusals x WHERE x.order_id=o.id AND x.driver_uid=?'));
 check('Open-order offer result count remains bounded to ten', openOrdersQuery.includes('ORDER BY created_at ASC LIMIT 10'));
@@ -510,7 +510,7 @@ check('Dispatcher can archive only unassigned new orders without deleting histor
 check('Dispatcher archive API is connected to the Flutter panel',
   api.includes("'/dispatcher/orders/remove'") && app.includes('_removeOpenOrder(o)'));
 check('Assigned active orders are fetched separately from open offers', openOrdersRoute.includes('const assignedOrders = await env.DB.prepare'));
-check('Assigned active orders remain visible even when open-offer GPS is stale', openOrdersRoute.includes("status IN ('driver_assigned','arrived') AND assigned_driver_uid=?"));
+check('Assigned active orders remain visible even when open-offer GPS is stale', openOrdersRoute.includes("o.status IN ('driver_assigned','arrived') AND o.assigned_driver_uid=?"));
 check('Driver API response keeps open and assigned order lists separate', openOrdersRoute.includes('orders: open.results || [], assignedOrders: assignedOrders.results || []'));
 check('Driver open and assigned order payloads include passenger name and phone for map details',
   (openOrdersRoute.match(/AS customer_name/g) || []).length >= 2 &&
@@ -874,7 +874,7 @@ check("Driver cabinet exposes language switcher", driverUi.includes('TaxiLanguag
 check("Driver approach route is high-contrast gold", /PolylineLayer\(polylines: \[Polyline\(points: _driverApproachRoute!\.points, color: const Color\(0xFFFFD400\)/.test(driverUi));
 check("Driver marker has black and gold frame", /color: const Color\(0xFF171717\), shape: BoxShape\.circle, border: Border\.all\(color: const Color\(0xFFFFD400\)/.test(driverUi));
 check("Open pickup marker uses branded gold pin", /color: const Color\(0xFFFFD400\), shape: BoxShape\.circle, border: Border\.all\(color: const Color\(0xFF171717\)/.test(driverUi));
-check("Assigned pickup marker uses contrasting gold flag", driverUi.includes("child: const Icon(Icons.flag, color: Color(0xFF171717), size: 25)"));
+check("Assigned pickup marker uses contrasting gold flag", driverUi.includes("child: const Icon(Icons.flag, color: Color(0xFF171717), size: 27)"));
 check("Driver open pickup markers respond to taps and show the selected order details", driverUi.includes("onTap: () => _showDriverMapOrderDetails(item, assigned: false)") && driverUi.includes("customer_phone") && driverUi.includes("destination_address"));
 check("Driver assigned pickup markers open the matching assigned order details", driverUi.includes("onTap: () => _showDriverMapOrderDetails(item, assigned: true)") && driverUi.includes("Назначенный заказ"));
 check("Driver order panel uses light surface with green accent", /decoration: BoxDecoration\(color: const Color\(0xFFFFFEFA\), border: Border\(top: BorderSide\(color: const Color\(0xFF087A42\)/.test(driverUi));
@@ -893,7 +893,7 @@ const openRouteSource = openRouteStart >= 0 && openRouteEnd > openRouteStart
 check('Assigned-order endpoint permits approved offline drivers to restore active trips', openRouteSource.includes('requireApprovedDriver(request, env);') && !openRouteSource.includes('requireApprovedDriver(request, env, true)'));
 check('Open-order query still requires the driver to be online', /status='new'[\s\S]*?available_driver\.online=1/.test(worker));
 check('Open-order query still requires fresh driver GPS', /available_driver\.location_updated_at BETWEEN \? AND \?/.test(worker));
-check('Assigned-order query is independent of driver online status', /const assignedOrders = await env\.DB\.prepare\([\s\S]*?status IN \('driver_assigned','arrived'\) AND assigned_driver_uid=\?/.test(worker));
+check('Assigned-order query is independent of driver online status', /const assignedOrders = await env\.DB\.prepare\([\s\S]*?o\.status IN \('driver_assigned','arrived'\) AND o\.assigned_driver_uid=\?/.test(worker));
 check('Driver screen restores assigned orders immediately even when offline', (() => { const start=app.indexOf('void initState()', app.indexOf('class _DriverMapScreenState')); const end=app.indexOf('_ordersPollTimer =', start); const block=app.slice(start,end); return block.includes('if (_driverWantsOnline && currentDriver != null)') && block.includes('unawaited(_pollServerOrders());'); })());
 check('Driver order polling does not stop solely because the driver is offline', app.includes('if (_ordersPollInProgress) {') && !app.includes('if (!mounted || !_driverWantsOnline || _ordersPollInProgress) return;'));
 check('Driver order polling remains protected against overlapping requests', app.includes('if (_ordersPollInProgress) {') && app.includes('_ordersPollInProgress = true;') && app.includes('_ordersPollInProgress = false;') && app.includes('_ordersPollRefreshPending = true;') && app.includes('_ordersPollRefreshPending = false;'));
