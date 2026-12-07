@@ -5310,7 +5310,6 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
             const TaxiText('Действия с водителем', style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             SizedBox(width: double.infinity, child: OutlinedButton.icon(
-              tooltip: approved ? 'Отключить допуск' : 'Одобрить водителя',
               onPressed: _working ? null : () {
                 Navigator.pop(dialogContext);
                 if (approved) {
