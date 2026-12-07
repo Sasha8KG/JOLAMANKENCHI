@@ -1048,15 +1048,17 @@ check('An already-online server profile is captured as local preference on first
 check('Both automatic session restoration and manual driver login restore the saved line preference', app.includes('await _readDriverLinePreference(restoringUid)') && app.includes('await _readDriverLinePreference(driverUid)'));
 check('Explicit offline action clears the saved line preference', (() => { const start=app.indexOf('Future<void> _toggleDriverAvailability()'); const end=app.indexOf('\n  void _showLocationMessage',start); const block=app.slice(start,end); return block.includes('_saveDriverLinePreference(') && block.includes('false,'); })());
 check('Explicit online action saves the line preference before GPS startup', (() => { const start=app.indexOf('Future<void> _toggleDriverAvailability()'); const end=app.indexOf('\n  void _showLocationMessage',start); const block=app.slice(start,end); const save=block.indexOf('_saveDriverLinePreference('); const gps=block.indexOf('_startLocationTracking()'); return save>=0 && gps>save && block.includes('true,'); })());
-check('Dispatcher driver table actions use a responsive wrapping layout with detail, approval, line and removal controls',
-  app.includes('DataCell(Wrap(\n                            spacing: 8,') &&
-  app.includes('alignment: WrapAlignment.end') &&
-  app.includes("tooltip: 'Подробно о водителе'") &&
-  app.includes("tooltip: approved ? 'Отключить допуск' : 'Одобрить водителя'") &&
-  app.includes("tooltip: 'Удалить водителя'"));
+check('Dispatcher driver table uses one details button and places ordered actions inside the driver details dialog',
+  app.includes('DataCell(OutlinedButton.icon(') &&
+  app.includes("russian: 'Подробнее'") &&
+  app.includes("kyrgyz: 'Кененирээк'") &&
+  app.includes('_showDriverDetails(d)') &&
+  app.includes('Действия с водителем') &&
+  app.includes("_forceDriverOffline(driver)") &&
+  app.includes("_removeDriver(driver)"));
 
 
-check('Dispatcher can force a driver offline without cancelling the assigned trip',worker.includes('url.pathname === "/dispatcher/drivers/force-offline"')&&worker.includes('active_order_preserved:!!active')&&app.includes('_forceDriverOffline(d)'));
+check('Dispatcher can force a driver offline from the individual driver details dialog without cancelling the assigned trip',worker.includes('url.pathname === "/dispatcher/drivers/force-offline"')&&worker.includes('active_order_preserved:!!active')&&app.includes('_forceDriverOffline(driver)'));
 check('A forced-offline driver remains unavailable to new orders while GPS continues for an assigned trip',worker.includes('dispatcher_forced_offline INTEGER NOT NULL DEFAULT 0')&&worker.includes('dispatcher_forced_offline:true,location_updated:true')&&api.includes("'/drivers/return-to-line'")&&app.includes("_dispatcherForcedOffline = true")&&app.includes('WorkerApi.returnDriverToLine()'));
 check('Driver self-close uses approved-driver Firebase UID and its own protected endpoint',worker.includes('url.pathname==="/driver/shifts/close"')&&worker.includes('requireApprovedDriver(request,env)')&&api.includes("'/driver/shifts/close'"));
 check('Driver self-close button appears only when server reports unclosed trips',app.includes("_driverEarnings['can_close_shift']==true")&&app.includes('_closeOwnDriverShift'));
@@ -1149,23 +1151,24 @@ check('Deleted drivers are routed to same-account re-registration without restor
   app.includes('DriverRegistrationScreen(reuseAuthenticatedAccount: true)') &&
   read('testapp/lib/driver_registration_screen.dart').includes('widget.reuseAuthenticatedAccount') &&
   worker.includes('dispatcher_hidden=0,deleted_at=NULL'));
-check('Driver removal endpoint is present in Worker and called by the dispatcher app',
-  worker.includes('url.pathname === "/dispatcher/drivers/remove"') &&
-  worker.includes('history_preserved: true') &&
+const driverRemovalStart = worker.indexOf('if (url.pathname === "/dispatcher/drivers/remove"');
+const driverRemovalEnd = worker.indexOf('if (url.pathname === "/drivers/approve"', driverRemovalStart);
+const driverRemovalRoute = driverRemovalStart >= 0 && driverRemovalEnd > driverRemovalStart
+  ? worker.slice(driverRemovalStart, driverRemovalEnd)
+  : '';
+check('Driver removal endpoint is present in Worker and called from the individual driver details dialog',
+  driverRemovalRoute.includes('requireDispatcher(request, env)') &&
+  driverRemovalRoute.includes('history_preserved: true') &&
   api.includes("'/dispatcher/drivers/remove'") &&
-  app.includes('_removeDriver(d)'));
-check('Driver removal clears documents and approval, forces re-registration and preserves trip/shift history',
-  worker.includes('dispatcher_hidden INTEGER NOT NULL DEFAULT 0') &&
-  worker.includes('deleted_at INTEGER') &&
-  worker.includes('SELECT * FROM drivers WHERE uid=? AND deleted_at IS NULL') &&
-  worker.includes('DELETE FROM driver_documents WHERE driver_uid=?') &&
-  worker.includes('dispatcher_hidden=1,deleted_at=unixepoch()') &&
-  worker.includes('dispatcher_hidden=0,deleted_at=NULL') &&
-  worker.includes("status IN ('driver_assigned','arrived')") &&
-  worker.includes('history_preserved: true') &&
-  worker.includes('FROM driver_shifts ds JOIN drivers d ON d.uid=ds.driver_uid') &&
-  api.includes("'/dispatcher/drivers/remove'") &&
-  app.includes('_removeDriver(d)'));
+  app.includes('_removeDriver(driver)'));
+check('Driver removal clears documents and approval, blocks active-trip deletion and preserves all trip and shift history',
+  driverRemovalRoute.includes('DELETE FROM driver_documents WHERE driver_uid=?') &&
+  driverRemovalRoute.includes('DELETE FROM driver_document_receipts WHERE driver_uid=?') &&
+  driverRemovalRoute.includes("UPDATE drivers SET phone='',approved=0,online=0,dispatcher_hidden=1,deleted_at=unixepoch()") &&
+  driverRemovalRoute.includes("status IN ('driver_assigned','arrived')") &&
+  driverRemovalRoute.includes('history_preserved: true') &&
+  !/DELETE FROM (?:orders|trip_finances|driver_shifts|shift_finance_items)/.test(driverRemovalRoute) &&
+  worker.includes('dispatcher_hidden=0,deleted_at=NULL'));
 check('Dispatcher can open a separate driver detail card with document links',
   app.includes('Future<void> _showDriverDetails') &&
   app.includes('_showDriverDetails(d)') &&
