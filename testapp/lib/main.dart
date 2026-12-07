@@ -12,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:geolocator_android/geolocator_android.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
@@ -4413,7 +4414,8 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        unawaited(WorkerApi.setDriverOnline(online: false).then<void>((_) {}).catchError((_) {}));
+        // Preserve the driver's explicit line choice during temporary GPS loss.
+        // Without a fresh fix, order eligibility pauses; line preference stays online.
         _showLocationMessage('Включите геолокацию на телефоне, чтобы выйти на линию.');
         _scheduleLocationRetry();
         return;
@@ -4424,7 +4426,8 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        unawaited(WorkerApi.setDriverOnline(online: false).then<void>((_) {}).catchError((_) {}));
+        // Preserve the driver's explicit line choice during temporary GPS loss.
+        // Without a fresh fix, order eligibility pauses; line preference stays online.
         _showLocationMessage('Разрешите приложению доступ к геолокации.');
         return;
       }
@@ -4435,7 +4438,8 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
       // Экран мог закрыться, пока телефон определял координаты.
       if (!mounted || !_driverWantsOnline) return;
       if (!_isUsableDriverPosition(firstPosition)) {
-        unawaited(WorkerApi.setDriverOnline(online: false).then<void>((_) {}).catchError((_) {}));
+        // Preserve the driver's explicit line choice during temporary GPS loss.
+        // Without a fresh fix, order eligibility pauses; line preference stays online.
         _showLocationMessage('GPS пока определяет координаты недостаточно точно. Повторяем попытку.');
         _scheduleLocationRetry();
         return;
@@ -4464,11 +4468,26 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
         if (!mounted || _positionSubscription == null) return;
         unawaited(_refreshDriverHeartbeat(driver));
       });
+      final LocationSettings driverLocationSettings = Platform.isAndroid
+          ? const AndroidSettings(
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 20,
+              intervalDuration: Duration(seconds: 10),
+              foregroundNotificationConfig: ForegroundNotificationConfig(
+                notificationTitle: 'ЖОЛ АМАН КЕНЧИ — водитель на линии',
+                notificationText: 'Геолокация обновляется, пока приложение свернуто или телефон заблокирован.',
+                notificationChannelName: 'Геолокация водителя',
+                enableWakeLock: true,
+                enableWifiLock: true,
+                setOngoing: true,
+              ),
+            )
+          : const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 20,
+            );
       _positionSubscription = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 20,
-        ),
+        locationSettings: driverLocationSettings,
       ).listen((position) {
         if (!mounted || !_driverWantsOnline) return;
         // Ignore inaccurate or malformed fixes instead of moving the taxi marker.
@@ -4498,7 +4517,8 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
           _showLocationMessage('Временно потеряно обновление геолокации. Повторно подключаем GPS.');
         }
         // Stop advertising an old position as live while GPS is unavailable.
-        unawaited(WorkerApi.setDriverOnline(online: false).then<void>((_) {}).catchError((_) {}));
+        // Preserve the driver's explicit line choice during temporary GPS loss.
+        // Without a fresh fix, order eligibility pauses; line preference stays online.
         _scheduleLocationRetry();
       });
     } catch (e) {
@@ -4622,8 +4642,9 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
     _offlineSyncRetryTimer?.cancel();
     _ordersPollTimer?.cancel();
     unawaited(_pushTokenSubscription?.cancel());
-    // Mark the driver offline when leaving the live driver screen.
-    unawaited(WorkerApi.setDriverOnline(online: false).then<void>((_) {}).catchError((_) {}));
+    // Screen disposal is not a driver's decision to leave the line.
+    // Only the explicit offline button or confirmed logout changes server status.
+    // Android's foreground location stream is configured to continue in background.
     super.dispose();
   }
 
