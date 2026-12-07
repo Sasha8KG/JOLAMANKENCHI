@@ -758,7 +758,7 @@ check('Driver review updates the driver approval state and keeps driver offline'
 check('Legacy approval endpoint cannot bypass document review', approveRoute.includes('docs.review_status !== "approved"'));
 check('Dispatcher driver table displays pending review status', app.includes("reviewStatus == 'pending' ? 'Ожидает'"));
 check('Dispatcher driver table displays rejected review status', app.includes("reviewStatus == 'rejected' ? 'Отклонён'"));
-check('Driver review screen explains that approval is required before going online', app.includes('До одобрения выход на линию недоступен.'));
+check('Driver review screen explains dispatcher-controlled approval and optional photos', app.includes('Диспетчер рассматривает вашу анкету и сам принимает решение об одобрении.') && app.includes('Фотографии необязательны; при необходимости диспетчер запросит их отдельно.'));
 check('Rejected driver can submit replacement photos for another review', app.includes("if (rejected) ...[") && app.includes('_resubmit'));
 check('Driver document submission uses a single D1 batch for documents and access revocation', documentsRoute.includes('const documentResults = await env.DB.batch([') && documentsRoute.includes('UPDATE drivers SET approved=0, online=0'));
 check('Driver document submission verifies both D1 batch results', documentsRoute.includes('documentResults?.[0]?.meta?.changes') && documentsRoute.includes('documentResults?.[1]?.meta?.changes'));
