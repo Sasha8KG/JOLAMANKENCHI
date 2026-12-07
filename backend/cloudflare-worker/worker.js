@@ -1172,7 +1172,8 @@ export default {
         const today = await env.DB.prepare(`SELECT status, COUNT(*) AS count FROM orders
           WHERE created_at>=? AND created_at<? GROUP BY status`).bind(todayBounds.start, todayBounds.end).all();
         const earnings = await env.DB.prepare(`SELECT d.uid AS driver_uid, d.name AS driver_name,
-          d.car_number AS car_number, c.commission_percent AS commission_percent,
+          d.car_number AS car_number, COALESCE(d.dispatcher_hidden,0) AS driver_hidden,
+          c.commission_percent AS commission_percent,
           COUNT(f.order_id) AS completed_trips, COALESCE(SUM(f.fare_som),0) AS earned_som,
           CASE WHEN c.commission_percent IS NULL THEN NULL ELSE CAST(ROUND(COALESCE(SUM(f.fare_som),0)*c.commission_percent/100.0) AS INTEGER) END AS driver_share_som,
           CASE WHEN c.commission_percent IS NULL THEN NULL ELSE COALESCE(SUM(f.fare_som),0)-CAST(ROUND(COALESCE(SUM(f.fare_som),0)*c.commission_percent/100.0) AS INTEGER) END AS park_share_som
@@ -1182,7 +1183,8 @@ export default {
             AND NOT EXISTS (SELECT 1 FROM shift_finance_items si WHERE si.order_id=f.order_id)
           GROUP BY d.uid ORDER BY earned_som DESC, d.name ASC`)
           .bind(todayBounds.start, todayBounds.end).all();
-        const closedShifts = await env.DB.prepare(`SELECT ds.*, d.name AS driver_name, d.car_number
+        const closedShifts = await env.DB.prepare(`SELECT ds.*, d.name AS driver_name, d.car_number,
+          COALESCE(d.dispatcher_hidden,0) AS driver_hidden
           FROM driver_shifts ds JOIN drivers d ON d.uid=ds.driver_uid
           ORDER BY ds.shift_date DESC, ds.closed_at DESC LIMIT 50`).all();
 
