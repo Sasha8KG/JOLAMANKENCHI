@@ -2,7 +2,7 @@ name: Android app verification
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, play-store-api36-preparation]
     paths:
       - 'testapp/**'
       - 'backend/**'
@@ -27,7 +27,7 @@ concurrency:
 jobs:
   verify-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -48,9 +48,13 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.19.6'
+          flutter-version: '3.38.10'
           channel: stable
           cache: true
+      - name: Print Android release toolchain
+        run: |
+          flutter --version
+          java -version
       - name: Install Flutter packages
         working-directory: testapp
         run: flutter pub get
@@ -63,6 +67,26 @@ jobs:
       - name: Build debug APK
         working-directory: testapp
         run: flutter build apk --debug
+      - name: Create disposable CI-only signing key
+        shell: bash
+        run: |
+          CI_PASS="$(openssl rand -hex 24)"
+          echo "::add-mask::$CI_PASS"
+          echo "JAK_KEYSTORE_PATH=$RUNNER_TEMP/jak-ci-validation.jks" >> "$GITHUB_ENV"
+          echo "JAK_KEYSTORE_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+          echo "JAK_KEY_ALIAS=ci-validation" >> "$GITHUB_ENV"
+          echo "JAK_KEY_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/jak-ci-validation.jks" \
+            -storetype JKS \
+            -storepass "$CI_PASS" \
+            -keypass "$CI_PASS" \
+            -alias ci-validation \
+            -keyalg RSA -keysize 2048 -validity 2 \
+            -dname "CN=JOL AMAN KENCHI CI VALIDATION ONLY"
+      - name: Build release Android App Bundle (CI validation certificate only)
+        working-directory: testapp
+        run: flutter build appbundle --release
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
