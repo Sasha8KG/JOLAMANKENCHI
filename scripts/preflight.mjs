@@ -1250,14 +1250,6 @@ check('Dispatcher order names are stored on each order and fall back to the curr
   worker.includes('SELECT oo.customer_name FROM orders oo') &&
   app.includes("final clientName = (o['customer_name'] ?? '').toString().trim()"));
 
-for (const item of checks) {
-  process.stdout.write(`${item.ok ? 'PASS' : 'FAIL'}  ${item.label}\n`);
-}
-const failed = checks.filter((item) => !item.ok);
-process.stdout.write(`\nPreflight: ${checks.length - failed.length}/${checks.length} checks passed.\n`);
-if (failed.length) process.exitCode = 1;
-
-
 // Regression guards for deleted-driver visibility in finance. Ledger rows stay
 // available for aggregate totals and audit history; deleted drivers are hidden
 // from the active per-driver cards.
@@ -1270,3 +1262,27 @@ check('Finance cards hide deleted drivers while totals continue to use preserved
   app.includes("_closedShifts.where((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1)") &&
   app.includes("_sumField(_earnings, 'earned_som')") &&
   app.includes("_sumField(closedToday, 'gross_earnings_som')"));
+
+
+check('Driver screen disposal does not silently mark the driver offline',
+  (() => { const a=app.indexOf('class _DriverMapScreenState'); const d=app.indexOf('void dispose() {',a); const e=app.indexOf('super.dispose();',d); return d>=0 && e>d && !app.slice(d,e).includes('WorkerApi.setDriverOnline(online: false)'); })());
+check('Android driver GPS uses a persistent foreground location service with wake and Wi-Fi locks',
+  app.includes("import 'package:geolocator_android/geolocator_android.dart';") &&
+  app.includes('foregroundNotificationConfig: ForegroundNotificationConfig(') &&
+  app.includes('enableWakeLock: true') && app.includes('enableWifiLock: true') &&
+  app.includes('setOngoing: true') && app.includes('intervalDuration: Duration(seconds: 10)') &&
+  pubspec.includes('geolocator_android: 4.3.1'));
+check('Temporary GPS errors do not automatically set the driver offline',
+  (() => { const a=app.indexOf('Future<void> _startLocationTracking()'); const b=app.indexOf('void _scheduleOfflineStateRetry()',a); return a>=0 && b>a && !app.slice(a,b).includes('WorkerApi.setDriverOnline(online: false)'); })());
+check('Android manifest declares background location and foreground service permissions',
+  manifest.includes('android.permission.ACCESS_BACKGROUND_LOCATION') &&
+  manifest.includes('android.permission.FOREGROUND_SERVICE'));
+
+for (const item of checks) {
+  process.stdout.write(`${item.ok ? 'PASS' : 'FAIL'}  ${item.label}\n`);
+}
+const failed = checks.filter((item) => !item.ok);
+process.stdout.write(`\nPreflight: ${checks.length - failed.length}/${checks.length} checks passed.\n`);
+if (failed.length) process.exitCode = 1;
+
+
