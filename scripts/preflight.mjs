@@ -36,7 +36,17 @@ const app = read('testapp/lib/main.dart');
 const localization = read('testapp/lib/services/taxi_localization.dart');
 const registration = read('testapp/lib/driver_registration_screen.dart');
 const storageRules = read('backend/firebase-storage.rules');
+const backendReadme = read('backend/README_RU.md');
 
+check('Backend README tracks the current Worker source revision',
+  worker.includes('WORKER_REVISION = "2026-12-01.1"') &&
+  backendReadme.includes('2026-12-01.1'));
+check('Backend README documents dispatcher approval without mandatory photos',
+  backendReadme.includes('Фотографии при регистрации **необязательны**') &&
+  backendReadme.includes('не требует наличия трёх файлов'));
+check('Backend README does not promise an automatic 50 percent commission',
+  backendReadme.includes('Новый процент не назначается автоматически') &&
+  !backendReadme.includes('первоначальный процент — 50%'));
 check('Driver registration never silently signs into an existing phone account',
   registration.includes("e.code == 'email-already-in-use'") &&
   registration.includes('Этот номер уже зарегистрирован') &&
