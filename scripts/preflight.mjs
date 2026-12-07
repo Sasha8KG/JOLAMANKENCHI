@@ -138,7 +138,7 @@ check('Order snapshot tests cover malformed, duplicate, status and overlap cases
 check('Dispatcher restores driver access without repeating an already-approved document review',
   app.includes("else if (reviewStatus == 'approved')") &&
   app.includes("_approve(driver, true);") &&
-  app.includes("reviewStatus == 'rejected' ? null"));
+  app.includes("_working || (!approved && reviewStatus == 'rejected') ? null"));
 check('Dispatcher labels an already-approved but disabled driver with an enable-access action',
   app.includes("reviewStatus == 'approved' ? 'Включить допуск'") &&
   app.includes("reviewStatus == 'rejected' ? 'Заявка отклонена'"));
@@ -1106,8 +1106,10 @@ check('Driver registration saves each selected photo independently and permits a
   registration.includes('if (_carPhoto != null)') &&
   !/if \\(_license == null\\)|if \\(_driverPhoto == null\\)|if \\(_carPhoto == null\\)/.test(registration));
 check('Driver approval and line controls are available inside the individual driver details window',
-  app.includes("label: TaxiText(approved ? 'Отключить допуск' : 'Одобрить водителя')") &&
-  app.includes("icon: Icon(approved ? Icons.block : Icons.verified") &&
+  app.includes("label: TaxiText(approved ? 'Отключить допуск' :") &&
+  app.includes("reviewStatus == 'approved' ? 'Включить допуск'") &&
+  app.includes("reviewStatus == 'rejected' ? 'Заявка отклонена'") &&
+  app.includes("_approve(driver, true)") &&
   app.includes("_approve(driver, false)") &&
   app.includes("_review(driver, 'approved')") &&
   app.includes("_forceDriverOffline(driver)") &&
@@ -1254,3 +1256,17 @@ for (const item of checks) {
 const failed = checks.filter((item) => !item.ok);
 process.stdout.write(`\nPreflight: ${checks.length - failed.length}/${checks.length} checks passed.\n`);
 if (failed.length) process.exitCode = 1;
+
+
+// Regression guards for deleted-driver visibility in finance. Ledger rows stay
+// available for aggregate totals and audit history; deleted drivers are hidden
+// from the active per-driver cards.
+check('Finance payload marks deleted drivers without deleting earnings or closed shifts',
+  worker.includes('COALESCE(d.dispatcher_hidden,0) AS driver_hidden') &&
+  worker.includes('FROM trip_finances f') &&
+  worker.includes('FROM driver_shifts ds JOIN drivers d'));
+check('Finance cards hide deleted drivers while totals continue to use preserved ledger rows',
+  app.includes("_earnings.where((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1)") &&
+  app.includes("_closedShifts.where((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1)") &&
+  app.includes("_sumField(_earnings, 'earned_som')") &&
+  app.includes("_sumField(closedToday, 'gross_earnings_som')"));
