@@ -4524,9 +4524,10 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
     } catch (e) {
       if (!mounted || !_driverWantsOnline) return;
       _setDriverGpsReady(false);
-      // Do not leave the driver advertised as available after GPS startup failed.
+      // A GPS startup failure is not an explicit request to leave the line.
+      // Keep the server line preference; fresh-location order eligibility
+      // remains paused until GPS reconnects.
       _stopLocationHeartbeat();
-      unawaited(WorkerApi.setDriverOnline(online: false).then<void>((_) {}).catchError((_) {}));
       _showLocationMessage('Не удалось включить геолокацию: $e');
       _scheduleLocationRetry();
     } finally {
