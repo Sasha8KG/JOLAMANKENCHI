@@ -55,7 +55,7 @@ check('Release signing refuses missing secrets', /requestsRelease && !jakSigning
 check('Release signing never falls back to debug key', !/signingConfig signingConfigs\.debug/.test(gradle));
 check('Firebase config matches Android package', firebase.client?.some((c) => c.client_info?.android_client_info?.package_name === 'com.jolamankenchi.taxi'));
 check('Firebase project is jol-aman-kenchi', firebase.project_info?.project_id === 'jol-aman-kenchi');
-check('LiveKit client dependency is pinned', /livekit_client:\s*2\.2\.4(?:\s|$)/.test(pubspec));
+check('LiveKit client dependency is pinned', /livekit_client:\s*2\.13\.2(?:\s|$)/.test(pubspec));
 check('App has microphone permission', /android\.permission\.RECORD_AUDIO/.test(manifest));
 check('App has location permissions', /ACCESS_FINE_LOCATION/.test(manifest) && /ACCESS_COARSE_LOCATION/.test(manifest));
 check('Dispatcher phone orders are protected and stored with a customer phone',
@@ -1271,7 +1271,7 @@ check('Android driver GPS uses a persistent foreground location service with wak
   app.includes('foregroundNotificationConfig: ForegroundNotificationConfig(') &&
   app.includes('enableWakeLock: true') && app.includes('enableWifiLock: true') &&
   app.includes('setOngoing: true') && app.includes('intervalDuration: Duration(seconds: 10)') &&
-  pubspec.includes('geolocator_android: 4.3.1'));
+  pubspec.includes('geolocator_android: 4.6.2'));
 check('Temporary GPS errors do not automatically set the driver offline',
   (() => { const a=app.indexOf('Future<void> _startLocationTracking()'); const b=app.indexOf('void _scheduleOfflineStateRetry()',a); return a>=0 && b>a && !app.slice(a,b).includes('WorkerApi.setDriverOnline(online: false)'); })());
 check('Android manifest declares background location and foreground service permissions',

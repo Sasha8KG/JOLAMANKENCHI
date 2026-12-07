@@ -15,7 +15,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:geolocator_android/geolocator_android.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:livekit_client/livekit_client.dart' hide ConnectionState;
+import 'package:livekit_client/livekit_client.dart' hide ConnectionState, Priority;
 import 'services/firebase_service.dart';
 import 'driver_registration_screen.dart';
 import 'services/worker_api.dart';
@@ -758,7 +758,7 @@ class SulyuktaTaxiApp extends StatelessWidget {
             letterSpacing: 0.4,
           ),
         ),
-        cardTheme: CardTheme(
+        cardTheme: CardThemeData(
           color: const Color(0xFFFFFEFA),
           elevation: 3,
           margin: const EdgeInsets.symmetric(vertical: 7, horizontal: 10),
