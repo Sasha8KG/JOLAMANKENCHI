@@ -61,7 +61,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-      expect(scaffold.backgroundColor, const Color(0xFF0875C9));
+      expect(scaffold.backgroundColor, const Color(0xFF000000));
       expect(find.byType(Image), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       final image = tester.widgetList<Image>(find.byType(Image)).last;

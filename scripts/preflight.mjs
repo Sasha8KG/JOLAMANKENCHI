@@ -1199,9 +1199,11 @@ check('Dispatcher can open a separate driver detail card with document links',
   app.includes("driver['license_url']") &&
   app.includes("driver['driver_photo_url']") &&
   app.includes("driver['car_photo_url']"));
-check('Welcome splash keeps a subtle repeating animation until its existing route timer navigates',
-  app.includes('_pulse.repeat(reverse: true)') &&
-  app.includes('_pulse.dispose()') &&
+check('Welcome splash fills the screen without blue edges or scale-driven borders',
+  app.includes('backgroundColor: const Color(0xFF000000)') &&
+  app.includes("'assets/jak_splash_approved_2x.webp'") &&
+  !app.includes('ScaleTransition(\\n                scale: _scale') &&
+  !app.includes('_pulse.repeat(reverse: true)') &&
   app.includes('Timer(const Duration(milliseconds: 4200)'));
 check('Dispatcher labels added in this batch have Kyrgyz translations',
   ["'КЛИЕНТЫ ТАКСОПАРКА'", "'Все водители'", "'К ПАНЕЛИ ДИСПЕТЧЕРА'", "'ЗАБЛОКИРОВАТЬ КЛИЕНТА'"].every(key => localization.includes(key)));

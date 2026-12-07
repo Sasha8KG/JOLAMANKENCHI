@@ -631,9 +631,6 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
   Timer? _navigationTimer;
   late final AnimationController _entrance;
   late final Animation<double> _fade;
-  late final Animation<double> _scale;
-  late final AnimationController _pulse;
-  late final Animation<double> _pulseScale;
 
   @override
   void initState() {
@@ -650,11 +647,6 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
       CurvedAnimation(parent: _entrance, curve: Curves.easeOutCubic),
     );
     _entrance.forward();
-    _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
-    _pulseScale = Tween<double>(begin: 1.0, end: 1.025).animate(
-      CurvedAnimation(parent: _pulse, curve: Curves.easeInOut),
-    );
-    _pulse.repeat(reverse: true);
     _navigationTimer = Timer(const Duration(milliseconds: 4200), () {
       if (!mounted) return;
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -681,34 +673,25 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0875C9),
+      // Keep the edge colour neutral; the artwork itself fills the entire screen.
+      backgroundColor: const Color(0xFF000000),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final dpr = MediaQuery.of(context).devicePixelRatio;
           return SizedBox.expand(
             child: FadeTransition(
               opacity: _fade,
-              child: ScaleTransition(
-                scale: _scale,
-                child: AnimatedBuilder(
-                  animation: _pulseScale,
-                  child: Semantics(
-                    label: 'ЖОЛ АМАН КЕНЧИ Такси',
-                    image: true,
-                    child: Image.asset(
-                      'assets/jak_splash_approved_2x.webp',
-                      fit: BoxFit.fill,
-                      alignment: Alignment.center,
-                      cacheWidth: (constraints.maxWidth * dpr)
-                          .round()
-                          .clamp(1, 1440)
-                          .toInt(),
-                    ),
-                  ),
-                  builder: (context, child) => Transform.scale(
-                    scale: _pulseScale.value,
-                    child: child,
-                  ),
+              child: Semantics(
+                label: 'ЖОЛ АМАН КЕНЧИ Такси',
+                image: true,
+                child: Image.asset(
+                  'assets/jak_splash_approved_2x.webp',
+                  fit: BoxFit.fill,
+                  alignment: Alignment.center,
+                  cacheWidth: (constraints.maxWidth * dpr)
+                      .round()
+                      .clamp(1, 1440)
+                      .toInt(),
                 ),
               ),
             ),
