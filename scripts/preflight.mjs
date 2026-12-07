@@ -135,6 +135,17 @@ check('Order snapshot tests cover malformed, duplicate, status and overlap cases
   ['rejects non-map order entries', 'rejects duplicate free order ids',
    'rejects more than one assigned order', 'rejects the same order appearing in both lists',
    'returns unmodifiable snapshot lists'].every(label => orderSnapshotTests.includes(label)));
+check('Dispatcher restores driver access without repeating an already-approved document review',
+  app.includes("else if (reviewStatus == 'approved')") &&
+  app.includes("_approve(driver, true);") &&
+  app.includes("reviewStatus == 'rejected' ? null"));
+check('Dispatcher labels an already-approved but disabled driver with an enable-access action',
+  app.includes("reviewStatus == 'approved' ? 'Включить допуск'") &&
+  app.includes("reviewStatus == 'rejected' ? 'Заявка отклонена'"));
+check('Worker separates document review status from driver work access',
+  worker.includes('url.pathname === "/drivers/review"') &&
+  worker.includes('url.pathname === "/drivers/approve"') &&
+  worker.includes("docs.review_status !== \"approved\""));
 check('Driver clears stale offers and route after approval is denied',
   app.includes('_driverAccessWarningShown') &&
   app.includes('_serverOpenOrders = [];') &&

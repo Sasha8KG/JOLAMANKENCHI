@@ -5333,17 +5333,25 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
             const TaxiText('Действия с водителем', style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             SizedBox(width: double.infinity, child: OutlinedButton.icon(
-              onPressed: _working ? null : () {
+              onPressed: _working || (!approved && reviewStatus == 'rejected') ? null : () {
                 Navigator.pop(dialogContext);
                 if (approved) {
                   _approve(driver, false);
+                } else if (reviewStatus == 'approved') {
+                  // The document review may already be approved while work
+                  // access is disabled. Restore access; never submit the same
+                  // review decision a second time.
+                  _approve(driver, true);
                 } else {
                   _review(driver, 'approved');
                 }
               },
-              icon: Icon(approved ? Icons.block : Icons.verified,
+              icon: Icon(approved ? Icons.block :
+                  reviewStatus == 'approved' ? Icons.lock_open : Icons.verified,
                 color: approved ? Colors.red : Colors.green),
-              label: TaxiText(approved ? 'Отключить допуск' : 'Одобрить водителя'),
+              label: TaxiText(approved ? 'Отключить допуск' :
+                  reviewStatus == 'approved' ? 'Включить допуск' :
+                  reviewStatus == 'rejected' ? 'Заявка отклонена' : 'Одобрить водителя'),
             )),
             const SizedBox(height: 6),
             SizedBox(width: double.infinity, child: OutlinedButton.icon(
