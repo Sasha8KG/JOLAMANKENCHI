@@ -1092,11 +1092,12 @@ check('Driver registration saves each selected photo independently and permits a
   registration.includes('if (_driverPhoto != null)') &&
   registration.includes('if (_carPhoto != null)') &&
   !/if \\(_license == null\\)|if \\(_driverPhoto == null\\)|if \\(_carPhoto == null\\)/.test(registration));
-check('Driver approval button reviews pending drivers and only disables access for already approved drivers',
-  app.includes("final approved = d['approved'] == true || d['approved'] == 1") &&
+check('Driver approval and line controls are available inside the individual driver details window',
   app.includes("tooltip: approved ? 'Отключить допуск' : 'Одобрить водителя'") &&
-  app.includes("? _approve(d, false)") &&
-  app.includes(": _review(d, 'approved')"));
+  app.includes("_approve(driver, false)") &&
+  app.includes("_review(driver, 'approved')") &&
+  app.includes("_forceDriverOffline(driver)") &&
+  app.includes("_removeDriver(driver)"));
 check('Driver document transfer stores files locally and sends them through a request-scoped LiveKit room',
   app.includes('DriverDocumentStore.persistPickedImage') &&
   read('testapp/lib/services/driver_document_transfer_livekit.dart').includes('publishData(') &&
@@ -1191,11 +1192,12 @@ check('Client display name and Kyrgyz phone are saved in the registered-client d
 
 
 
-check('Dispatcher driver window uses a numbered table with contact, car, approval, online and action columns',
+check('Dispatcher driver table keeps a single details button instead of crowding action icons',
   app.includes("DataColumn(label: Text('Автомобиль'))") &&
   app.includes("DataColumn(label: Text('Допуск'))") &&
   app.includes("DataColumn(label: Text('На линии'))") &&
   app.includes("DataColumn(label: Text('Документы'))") &&
+  app.includes("label: const TaxiLocalizedText(russian: 'Подробнее', kyrgyz: 'Кененирээк')") &&
   app.includes("_sectionTitle('Водители таксопарка'"));
 check('Dispatcher orders include the registered client name and phone from client profile',
   worker.includes("COALESCE(NULLIF(p.name,''), NULLIF(o.customer_name,''), '') AS customer_name") &&

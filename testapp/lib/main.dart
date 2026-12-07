@@ -5278,7 +5278,8 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
 
   Future<void> _showDriverDetails(Map<String, dynamic> driver) async {
     final uid = (driver['uid'] ?? '').toString();
-    final online = driver['online'] == true;
+    final approved = driver['approved'] == true || driver['approved'] == 1 || driver['approved'].toString() == '1';
+    final online = driver['online'] == true || driver['online'] == 1 || driver['online'].toString() == '1';
     final latitude = driver['latitude'];
     final longitude = driver['longitude'];
     final reviewStatus = (driver['review_status'] ?? 'not_submitted').toString();
@@ -5291,7 +5292,7 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
             TaxiText('Телефон: ' + (driver['phone'] ?? '—').toString()),
             TaxiText('Автомобиль: ' + (driver['car_model'] ?? '—').toString()),
             TaxiText('Государственный номер: ' + (driver['car_number'] ?? '—').toString()),
-            TaxiText('Статус: ' + (driver['approved'] == true ? 'Допущен' : 'Не одобрен')),
+            TaxiText('Статус: ' + (approved ? 'Допущен' : 'Не одобрен')),
             TaxiText('Линия: ' + (online ? 'На линии' : 'Не на линии')),
             TaxiText('Проверка документов: ' + reviewStatus),
             if ((driver['active_order_id'] ?? '').toString().isNotEmpty)
@@ -5305,6 +5306,41 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
               _documentLink('Фото водителя', driver['driver_photo_url'], driverUid: uid, documentType: 'driver_photo'),
               _documentLink('Фото автомобиля', driver['car_photo_url'], driverUid: uid, documentType: 'car_photo'),
             ]),
+            const SizedBox(height: 16),
+            const TaxiText('Действия с водителем', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            SizedBox(width: double.infinity, child: OutlinedButton.icon(
+              tooltip: approved ? 'Отключить допуск' : 'Одобрить водителя',
+              onPressed: _working ? null : () {
+                Navigator.pop(dialogContext);
+                if (approved) {
+                  _approve(driver, false);
+                } else {
+                  _review(driver, 'approved');
+                }
+              },
+              icon: Icon(approved ? Icons.block : Icons.verified,
+                color: approved ? Colors.red : Colors.green),
+              label: TaxiText(approved ? 'Отключить допуск' : 'Одобрить водителя'),
+            )),
+            const SizedBox(height: 6),
+            SizedBox(width: double.infinity, child: OutlinedButton.icon(
+              onPressed: _working || !online ? null : () {
+                Navigator.pop(dialogContext);
+                _forceDriverOffline(driver);
+              },
+              icon: Icon(Icons.power_settings_new, color: online ? Colors.orange : Colors.grey),
+              label: const TaxiText('Снять с линии'),
+            )),
+            const SizedBox(height: 6),
+            SizedBox(width: double.infinity, child: OutlinedButton.icon(
+              onPressed: _working ? null : () {
+                Navigator.pop(dialogContext);
+                _removeDriver(driver);
+              },
+              icon: const Icon(Icons.delete_outline, color: Colors.red),
+              label: const TaxiText('Удалить водителя из списка'),
+            )),
           ],
         )),
         actions: [TextButton(onPressed: () => Navigator.pop(dialogContext),
@@ -6394,37 +6430,10 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                             style: TextStyle(color: online ? Colors.green : Colors.grey, fontWeight: FontWeight.w600))),
                           DataCell(Text(hasDocs ? 'Есть' : 'Нет',
                             style: TextStyle(color: hasDocs ? Colors.green : Colors.grey))),
-                          DataCell(Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            alignment: WrapAlignment.end,
-                            children: [
-                              IconButton(
-                                tooltip: 'Подробно о водителе',
-                                onPressed: _working ? null : () => _showDriverDetails(d),
-                                icon: const Icon(Icons.badge_outlined),
-                              ),
-                              IconButton(
-                                tooltip: approved ? 'Отключить допуск' : 'Одобрить водителя',
-                                onPressed: _working
-                                    ? null
-                                    : () => approved
-                                        ? _approve(d, false)
-                                        : _review(d, 'approved'),
-                                icon: Icon(approved ? Icons.block : Icons.verified,
-                                  color: approved ? Colors.red : Colors.green),
-                              ),
-                              IconButton(
-                                tooltip: online ? 'Снять с линии' : 'Водитель не на линии',
-                                onPressed: _working || !online ? null : () => _forceDriverOffline(d),
-                                icon: Icon(Icons.power_settings_new, color: online ? Colors.orange : Colors.grey),
-                              ),
-                              IconButton(
-                                tooltip: 'Удалить водителя',
-                                onPressed: _working ? null : () => _removeDriver(d),
-                                icon: const Icon(Icons.delete_outline, color: Colors.red),
-                              ),
-                            ],
+                          DataCell(OutlinedButton.icon(
+                            onPressed: _working ? null : () => _showDriverDetails(d),
+                            icon: const Icon(Icons.badge_outlined, size: 18),
+                            label: const TaxiLocalizedText(russian: 'Подробнее', kyrgyz: 'Кененирээк'),
                           )),
                         ]);
                       }),
