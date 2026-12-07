@@ -1271,7 +1271,7 @@ check('Android driver GPS uses a persistent foreground location service with wak
   app.includes('foregroundNotificationConfig: ForegroundNotificationConfig(') &&
   app.includes('enableWakeLock: true') && app.includes('enableWifiLock: true') &&
   app.includes('setOngoing: true') && app.includes('intervalDuration: Duration(seconds: 10)') &&
-  pubspec.includes('geolocator_android: 4.3.1'));
+  pubspec.includes('geolocator_android: 4.6.2'));
 check('Temporary GPS errors do not automatically set the driver offline',
   (() => { const a=app.indexOf('Future<void> _startLocationTracking()'); const b=app.indexOf('void _scheduleOfflineStateRetry()',a); return a>=0 && b>a && !app.slice(a,b).includes('WorkerApi.setDriverOnline(online: false)'); })());
 check('Android manifest declares background location and foreground service permissions',
