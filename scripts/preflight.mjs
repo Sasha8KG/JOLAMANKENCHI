@@ -482,7 +482,7 @@ const driverDisposeStart = app.indexOf('void dispose()', driverScreenStart);
 const driverDisposeEnd = app.indexOf('\n  Future<void> _logoutDriver()', driverDisposeStart);
 const driverDisposeBlock = driverDisposeStart >= 0 && driverDisposeEnd > driverDisposeStart
   ? app.slice(driverDisposeStart, driverDisposeEnd) : '';
-check('Leaving the live driver screen marks the driver offline', driverDisposeBlock.includes('WorkerApi.setDriverOnline(online: false)'));
+check('Leaving or minimizing the live driver screen does not mark the driver offline', driverDisposeBlock.length > 0 && !driverDisposeBlock.includes('WorkerApi.setDriverOnline(online: false)'));
 check('Driver order polling runs every five seconds', app.includes('Timer.periodic(const Duration(seconds: 5), (_) {') && app.includes('_pollServerOrders();'));
 check('Open-order endpoint requires an approved online driver', worker.includes('url.pathname === "/orders/open"') && worker.includes('requireApprovedDriver(request, env, true)'));
 check('Open-order query returns only unassigned new orders', worker.includes("FROM orders o LEFT JOIN client_profiles p ON p.uid=o.customer_uid WHERE o.status='new'"));
