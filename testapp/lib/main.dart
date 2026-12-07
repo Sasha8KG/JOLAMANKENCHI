@@ -4469,14 +4469,13 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
         unawaited(_refreshDriverHeartbeat(driver));
       });
       final LocationSettings driverLocationSettings = Platform.isAndroid
-          ? const AndroidSettings(
+          ? AndroidSettings(
               accuracy: LocationAccuracy.high,
               distanceFilter: 20,
               intervalDuration: Duration(seconds: 10),
               foregroundNotificationConfig: ForegroundNotificationConfig(
                 notificationTitle: 'ЖОЛ АМАН КЕНЧИ — водитель на линии',
                 notificationText: 'Геолокация обновляется, пока приложение свернуто или телефон заблокирован.',
-                notificationChannelName: 'Геолокация водителя',
                 enableWakeLock: true,
                 enableWifiLock: true,
                 setOngoing: true,
