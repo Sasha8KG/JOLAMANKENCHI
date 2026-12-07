@@ -1095,7 +1095,8 @@ check('Driver registration saves each selected photo independently and permits a
   registration.includes('if (_carPhoto != null)') &&
   !/if \\(_license == null\\)|if \\(_driverPhoto == null\\)|if \\(_carPhoto == null\\)/.test(registration));
 check('Driver approval and line controls are available inside the individual driver details window',
-  app.includes("tooltip: approved ? 'Отключить допуск' : 'Одобрить водителя'") &&
+  app.includes("label: TaxiText(approved ? 'Отключить допуск' : 'Одобрить водителя')") &&
+  app.includes("icon: Icon(approved ? Icons.block : Icons.verified") &&
   app.includes("_approve(driver, false)") &&
   app.includes("_review(driver, 'approved')") &&
   app.includes("_forceDriverOffline(driver)") &&
