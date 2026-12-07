@@ -164,11 +164,13 @@ async function firebaseMessagingAccessToken(env) {
 }
 async function notifyOnlineDriversOfNewOrder(env,order) {
   if(!env.FIREBASE_CLIENT_EMAIL||!env.FIREBASE_PRIVATE_KEY)return;
-  const now=Math.floor(Date.now()/1000);
+  // Push delivery is independent of GPS heartbeat freshness. A driver can be
+  // online and available while Android temporarily pauses location updates.
+  // Assignment eligibility and nearest-driver rules remain enforced elsewhere.
   const rows=await env.DB.prepare(`SELECT t.token FROM driver_push_tokens t JOIN drivers d ON d.uid=t.driver_uid
-    WHERE d.approved=1 AND d.online=1 AND d.location_updated_at BETWEEN ? AND ?
+    WHERE d.approved=1 AND d.online=1
     AND NOT EXISTS(SELECT 1 FROM orders active WHERE active.assigned_driver_uid=d.uid
-      AND active.status IN ('driver_assigned','arrived'))`).bind(now-60,now).all();
+      AND active.status IN ('driver_assigned','arrived'))`).all();
   const tokens=[...new Set((rows.results||[]).map(x=>String(x.token||"")).filter(Boolean))];
   if(!tokens.length)return;
   const access=await firebaseMessagingAccessToken(env);if(!access)return;

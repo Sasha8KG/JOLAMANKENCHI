@@ -869,6 +869,7 @@ class _WalkieTalkieWidgetState extends State<WalkieTalkieWidget> {
   bool _connecting = false;
   bool _connected = false;
   bool _startingSpeaking = false;
+  bool _pressPending = false;
   bool _speaking = false;
   bool _loadingMessages = false;
   bool _sendingMessage = false;
@@ -959,8 +960,11 @@ class _WalkieTalkieWidgetState extends State<WalkieTalkieWidget> {
   }
 
   void _pressToTalkDown() {
+    if (!_connected || _pressRequested || _speaking || _startingSpeaking) return;
     _pressRequested = true;
-    _startSpeaking();
+    // Update the button synchronously; don't wait for the server's floor lock.
+    if (mounted) setState(() => _pressPending = true);
+    unawaited(_startSpeaking());
   }
 
   Future<void> _startSpeaking() async {
@@ -1013,6 +1017,7 @@ class _WalkieTalkieWidgetState extends State<WalkieTalkieWidget> {
       try { await WorkerApi.radioFloor(action: 'release'); } catch (_) {}
     } finally {
       _startingSpeaking = false;
+      if (mounted) setState(() => _pressPending = false);
     }
   }
 
@@ -1020,9 +1025,10 @@ class _WalkieTalkieWidgetState extends State<WalkieTalkieWidget> {
     _pressRequested = false;
     _floorTimer?.cancel();
     _floorTimer = null;
+    // Release the UI immediately; audio/network cleanup continues afterwards.
+    if (mounted) setState(() { _pressPending = false; _speaking = false; });
     try { await _room?.localParticipant?.setMicrophoneEnabled(false); } catch (_) {}
     try { await WorkerApi.radioFloor(action: 'release'); } catch (_) {}
-    if (mounted && _speaking) setState(() => _speaking = false);
     if (showNotice && mounted) _notice('Передача остановлена: потеряно соединение с эфиром.');
   }
 
@@ -1076,12 +1082,12 @@ class _WalkieTalkieWidgetState extends State<WalkieTalkieWidget> {
           onTapDown: _connected ? (_) => _pressToTalkDown() : null,
           onTapUp: (_) => _stopSpeaking(),
           onTapCancel: _stopSpeaking,
-          child: AnimatedContainer(duration: const Duration(milliseconds: 120), width: 92, height: 92,
-            decoration: BoxDecoration(color: _speaking ? Colors.red : Colors.amber, shape: BoxShape.circle,
+          child: AnimatedContainer(duration: const Duration(milliseconds: 100), width: 92, height: 92,
+            decoration: BoxDecoration(color: _speaking ? Colors.red : (_pressPending ? Colors.orange : Colors.amber), shape: BoxShape.circle,
               boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 6, offset: Offset(0, 3))]),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(_speaking ? Icons.mic : Icons.mic_none, color: _speaking ? Colors.white : Colors.black, size: 30),
-              TaxiText(_speaking ? 'ГОВОРИТЕ' : 'ЗАЖАТЬ', style: TextStyle(color: _speaking ? Colors.white : Colors.black, fontWeight: FontWeight.bold, fontSize: 11)),
+              Icon(_speaking ? Icons.mic : (_pressPending ? Icons.hourglass_top : Icons.mic_none), color: _speaking ? Colors.white : Colors.black, size: 30),
+              TaxiText(_speaking ? 'ГОВОРИТЕ' : (_pressPending ? 'ПОДКЛЮЧЕНИЕ' : 'ЗАЖАТЬ'), style: TextStyle(color: _speaking ? Colors.white : Colors.black, fontWeight: FontWeight.bold, fontSize: 10)),
             ]),
           ),
         )),
@@ -1776,6 +1782,8 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
         title: const TaxiLocalizedText(russian: 'Регистрация клиента', kyrgyz: 'Кардарды каттоо'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1831,6 +1839,10 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                 } catch (_) {
                   // Authentication succeeded; a profile-name update is optional.
                 }
+                // Persist the profile in D1 as well as Firebase Auth. If the
+                // dispatcher previously removed this client, this call clears
+                // the deletion marker and completes re-registration.
+                await WorkerApi.saveClientProfile(name: name, phone: phone);
                 TaxiParkState.currentLoggedInClient = ClientModel(
                   id: user.uid,
                   name: name,
@@ -1842,9 +1854,20 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                 Navigator.pushReplacement(context,
                     MaterialPageRoute(builder: (_) => const ClientMapScreen()));
               } on FirebaseAuthException catch (e) {
-                final message = e.code == 'email-already-in-use'
-                    ? 'Этот номер уже зарегистрирован. Войдите в аккаунт.'
-                    : 'Ошибка регистрации: ${e.message ?? e.code}';
+                if (e.code == 'email-already-in-use') {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: const TaxiText('Этот номер уже зарегистрирован. Войдите со старым паролем, чтобы восстановить регистрацию.'),
+                    action: SnackBarAction(label: 'ВОЙТИ', onPressed: () {
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      Future<void>.delayed(const Duration(milliseconds: 180), () {
+                        if (mounted) _showLoginDialog(context);
+                      });
+                    }),
+                    duration: const Duration(seconds: 8),
+                  ));
+                  return;
+                }
+                final message = 'Ошибка регистрации: ${e.message ?? e.code}';
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: TaxiText(message)));
               } catch (e) {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: TaxiText('Не удалось зарегистрироваться: $e')));

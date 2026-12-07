@@ -1183,6 +1183,23 @@ check('Welcome splash keeps a subtle repeating animation until its existing rout
 check('Dispatcher labels added in this batch have Kyrgyz translations',
   ["'КЛИЕНТЫ ТАКСОПАРКА'", "'Все водители'", "'К ПАНЕЛИ ДИСПЕТЧЕРА'", "'ЗАБЛОКИРОВАТЬ КЛИЕНТА'"].every(key => localization.includes(key)));
 
+check('Client re-registration restores a deleted profile with the existing Firebase account',
+  worker.includes('DELETE FROM deleted_clients WHERE uid=?') &&
+  app.includes('await WorkerApi.saveClientProfile(name: name, phone: phone);') &&
+  app.includes("e.code == 'email-already-in-use'") &&
+  app.includes('_showLoginDialog(context)'));
+check('Client registration dialog remains scrollable when the keyboard is open on compact phones',
+  app.includes("scrollable: true,") &&
+  app.includes('insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20)'));
+check('Push notifications target all approved online drivers without requiring a fresh GPS heartbeat',
+  worker.includes('async function notifyOnlineDriversOfNewOrder(env,order)') &&
+  worker.includes('WHERE d.approved=1 AND d.online=1') &&
+  !worker.includes('d.location_updated_at BETWEEN ? AND ?'));
+check('Radio push-to-talk button responds immediately while the server grants the floor',
+  app.includes('bool _pressPending = false;') &&
+  app.includes('setState(() => _pressPending = true)') &&
+  app.includes("_pressPending ? 'ПОДКЛЮЧЕНИЕ' : 'ЗАЖАТЬ'") &&
+  app.includes('Release the UI immediately'));
 check('Client display name and Kyrgyz phone are saved in the registered-client directory',
   app.includes("'customerName': client.name") &&
   app.includes("'customerPhone': client.phone") &&
