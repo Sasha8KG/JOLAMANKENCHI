@@ -627,7 +627,7 @@ class BrandedSplashGate extends StatefulWidget {
 }
 
 class _BrandedSplashGateState extends State<BrandedSplashGate>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   Timer? _navigationTimer;
   late final AnimationController _entrance;
   late final Animation<double> _fade;
@@ -643,9 +643,6 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
       duration: const Duration(milliseconds: 1100),
     );
     _fade = CurvedAnimation(parent: _entrance, curve: Curves.easeOut);
-    _scale = Tween<double>(begin: 0.97, end: 1.0).animate(
-      CurvedAnimation(parent: _entrance, curve: Curves.easeOutCubic),
-    );
     _entrance.forward();
     _navigationTimer = Timer(const Duration(milliseconds: 4200), () {
       if (!mounted) return;
@@ -666,7 +663,6 @@ class _BrandedSplashGateState extends State<BrandedSplashGate>
     _navigationTimer?.cancel();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _entrance.dispose();
-    _pulse.dispose();
     super.dispose();
   }
 
