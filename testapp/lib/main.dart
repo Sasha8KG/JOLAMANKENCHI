@@ -6575,8 +6575,9 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                   ],
                 ))),
                 _sectionTitle('Заработок водителей за сегодня', Icons.account_balance_wallet_outlined),
-                if (_earnings.isEmpty) const TaxiLocalizedText(russian: 'В базе пока нет водителей.', kyrgyz: 'Базада азырынча айдоочулар жок.'),
-                ..._earnings.map((row) {
+                if (!_earnings.any((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1))
+                  const TaxiLocalizedText(russian: 'В базе пока нет водителей.', kyrgyz: 'Базада азырынча айдоочулар жок.'),
+                ..._earnings.where((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1).map((row) {
                   final earned = (row['earned_som'] as num?)?.toInt() ?? 0;
                   final trips = (row['completed_trips'] as num?)?.toInt() ?? 0;
                   final percent = (row['commission_percent'] as num?)?.toInt();
@@ -6606,8 +6607,9 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                   )));
                 }),
                 _sectionTitle('История закрытых смен', Icons.history),
-                if (_closedShifts.isEmpty) const TaxiLocalizedText(russian: 'Закрытых смен пока нет.', kyrgyz: 'Азырынча жабылган сменалар жок.'),
-                ..._closedShifts.take(15).map((row) => Card(child: ListTile(
+                if (!_closedShifts.any((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1))
+                  const TaxiLocalizedText(russian: 'Закрытых смен пока нет.', kyrgyz: 'Азырынча жабылган сменалар жок.'),
+                ..._closedShifts.where((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1).take(15).map((row) => Card(child: ListTile(
                   leading: const Icon(Icons.verified, color: Colors.green),
                   title: TaxiText((row['driver_name'] ?? 'Водитель').toString()),
                   subtitle: TaxiText('Дата: ${row['shift_date']} · Поездок: ${row['trip_count']} · Процент водителя: ${row['driver_percent']}%'),
