@@ -758,7 +758,7 @@ class SulyuktaTaxiApp extends StatelessWidget {
             letterSpacing: 0.4,
           ),
         ),
-        cardTheme: CardTheme(
+        cardTheme: CardThemeData(
           color: const Color(0xFFFFFEFA),
           elevation: 3,
           margin: const EdgeInsets.symmetric(vertical: 7, horizontal: 10),
