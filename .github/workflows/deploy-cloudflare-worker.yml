@@ -67,11 +67,19 @@ jobs:
           fs.writeFileSync(path.join(process.env.RUNNER_TEMP, "wrangler.jsonc"), JSON.stringify(config, null, 2));
           NODE
 
-      - name: Publish Worker
+      - name: Publish Worker without exposing remote configuration
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 deploy --config "$RUNNER_TEMP/wrangler.jsonc" --log-level error
+        run: |
+          set +e
+          npx --yes wrangler@4 deploy --config "$RUNNER_TEMP/wrangler.jsonc" --log-level error > "$RUNNER_TEMP/wrangler-deploy.log" 2>&1
+          deploy_status=$?
+          if [ "$deploy_status" -ne 0 ]; then
+            echo "::error::Cloudflare Worker deployment failed. Wrangler output was withheld because it may contain remote configuration values. No deployment success is assumed."
+            exit "$deploy_status"
+          fi
+          echo "Cloudflare Worker deployment command completed. Detailed Wrangler output was withheld to protect remote configuration values."
 
       - name: Verify published Worker revision and D1 connection
         env:
