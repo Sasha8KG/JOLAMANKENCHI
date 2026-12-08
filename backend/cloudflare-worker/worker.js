@@ -975,6 +975,9 @@ export default {
         const b=await readJsonObject(request);if(!b)return response({status:"error",message:"Переданы неверные данные запроса."},400);
         const shiftDate=String(b.shift_date||kgTodayDate());const {start,end}=kgDateBounds(shiftDate);
         if(shiftDate!==kgTodayDate())return response({status:"error",message:"Водитель может закрыть только свою смену за сегодняшний день."},400);
+        const activeOrder=await env.DB.prepare("SELECT id FROM orders WHERE assigned_driver_uid=? AND status IN ('driver_assigned','arrived') LIMIT 1")
+          .bind(auth.user.localId).first();
+        if(activeOrder)return response({status:"error",message:"Нельзя закрыть смену с активной поездкой. Сначала завершите заказ."},409);
         const commission=await env.DB.prepare("SELECT commission_percent FROM driver_commission_settings WHERE driver_uid=?").bind(auth.user.localId).first();
         if(!commission||!Number.isSafeInteger(Number(commission.commission_percent))||Number(commission.commission_percent)<0||Number(commission.commission_percent)>100)
           return response({status:"error",message:"Процент водителя не установлен диспетчером. Закрытие смены невозможно."},409);
@@ -988,6 +991,7 @@ export default {
             FROM trip_finances f JOIN driver_commission_settings c ON c.driver_uid=f.driver_uid
             WHERE f.driver_uid=? AND f.completed_at>=? AND f.completed_at<?
               AND NOT EXISTS(SELECT 1 FROM shift_finance_items si WHERE si.order_id=f.order_id)
+              AND NOT EXISTS(SELECT 1 FROM orders active WHERE active.assigned_driver_uid=f.driver_uid AND active.status IN ('driver_assigned','arrived'))
             GROUP BY f.driver_uid ON CONFLICT(driver_uid,shift_date) DO NOTHING`)
             .bind(shiftId,shiftDate,auth.user.localId,auth.user.localId,start,end),
           env.DB.prepare(`INSERT INTO shift_finance_items(shift_id,order_id,driver_uid,fare_som,completed_at)
@@ -995,14 +999,18 @@ export default {
             WHERE f.driver_uid=? AND f.completed_at>=? AND f.completed_at<?
               AND EXISTS(SELECT 1 FROM driver_shifts ds WHERE ds.id=?)
               AND NOT EXISTS(SELECT 1 FROM shift_finance_items si WHERE si.order_id=f.order_id)`)
-            .bind(shiftId,auth.user.localId,start,end,shiftId)
+            .bind(shiftId,auth.user.localId,start,end,shiftId),
+          env.DB.prepare("UPDATE drivers SET online=0,updated_at=unixepoch() WHERE uid=? AND approved=1 AND EXISTS(SELECT 1 FROM driver_shifts WHERE id=?)")
+            .bind(auth.user.localId,shiftId)
         ]);
         if(Number(results?.[0]?.meta?.changes||0)!==1){
           const existing=await env.DB.prepare("SELECT id FROM driver_shifts WHERE driver_uid=? AND shift_date=?").bind(auth.user.localId,shiftDate).first();
           return response({status:"error",message:existing?"Ваша смена за сегодня уже закрыта":"Нет завершённых поездок для закрытия смены"},409);
         }
+        if(Number(results?.[2]?.meta?.changes||0)!==1)
+          return response({status:"error",message:"Смена сохранена, но не удалось подтвердить снятие с линии. Обновите статус водителя."},500);
         const shift=await env.DB.prepare("SELECT * FROM driver_shifts WHERE id=?").bind(shiftId).first();
-        return response({status:"ok",closed:true,shift});
+        return response({status:"ok",closed:true,shift,driver_online:false});
       }
 
       if (url.pathname === "/dispatcher/shifts/close" && request.method === "POST") {
@@ -1016,13 +1024,21 @@ export default {
         if (shiftDate > kgTodayDate()) return response({ status: "error", message: "Нельзя закрыть смену за будущую дату" }, 400);
         const driver = await env.DB.prepare("SELECT uid,name FROM drivers WHERE uid=?").bind(driverUid).first();
         if (!driver) return response({ status: "error", message: "Водитель не найден" }, 404);
+        if (shiftDate === kgTodayDate()) {
+          const activeOrder = await env.DB.prepare("SELECT id FROM orders WHERE assigned_driver_uid=? AND status IN ('driver_assigned','arrived') LIMIT 1")
+            .bind(driverUid).first();
+          if (activeOrder) return response({status:"error",message:"Нельзя закрыть смену водителя с активной поездкой. Сначала завершите заказ."},409);
+        }
         const commission=await env.DB.prepare("SELECT commission_percent FROM driver_commission_settings WHERE driver_uid=?").bind(driverUid).first();
         if(!commission||!Number.isSafeInteger(Number(commission.commission_percent))||Number(commission.commission_percent)<0||Number(commission.commission_percent)>100)
           return response({status:"error",message:"Для водителя не установлен процент. Сначала задайте его в кабинете диспетчера."},409);
         const shiftId = crypto.randomUUID();
+        const activeOrderGuard = shiftDate === kgTodayDate()
+          ? "AND NOT EXISTS (SELECT 1 FROM orders active WHERE active.assigned_driver_uid=f.driver_uid AND active.status IN ('driver_assigned','arrived'))"
+          : "";
         // D1 batch is transactional. A fresh random ID means a repeated close cannot copy items
         // into an already closed shift, while UNIQUE(driver_uid, shift_date) prevents duplicates.
-        const results = await env.DB.batch([
+        const closeStatements = [
           env.DB.prepare(`INSERT INTO driver_shifts
             (id,driver_uid,shift_date,trip_count,gross_earnings_som,driver_percent,driver_share_som,park_share_som,closed_at,closed_by)
             SELECT ?, f.driver_uid, ?, COUNT(*), SUM(f.fare_som),
@@ -1034,6 +1050,7 @@ export default {
             JOIN driver_commission_settings c ON c.driver_uid=f.driver_uid
             WHERE f.driver_uid=? AND f.completed_at>=? AND f.completed_at<?
               AND NOT EXISTS (SELECT 1 FROM shift_finance_items si WHERE si.order_id=f.order_id)
+            ${activeOrderGuard}
             GROUP BY f.driver_uid
             ON CONFLICT(driver_uid,shift_date) DO NOTHING`)
             .bind(shiftId, shiftDate, auth.user.localId, driverUid, start, end),
@@ -1044,7 +1061,12 @@ export default {
               AND EXISTS (SELECT 1 FROM driver_shifts ds WHERE ds.id=?)
               AND NOT EXISTS (SELECT 1 FROM shift_finance_items si WHERE si.order_id=f.order_id)`)
             .bind(shiftId, driverUid, start, end, shiftId)
-        ]);
+        ];
+        if (shiftDate === kgTodayDate()) {
+          closeStatements.push(env.DB.prepare("UPDATE drivers SET online=0,updated_at=unixepoch() WHERE uid=? AND approved=1 AND EXISTS(SELECT 1 FROM driver_shifts WHERE id=?)")
+            .bind(driverUid,shiftId));
+        }
+        const results = await env.DB.batch(closeStatements);
         const inserted = Number(results?.[0]?.meta?.changes || 0);
         if (inserted !== 1) {
           const existing = await env.DB.prepare("SELECT id FROM driver_shifts WHERE driver_uid=? AND shift_date=?")
@@ -1053,9 +1075,11 @@ export default {
             ? "Смена этого водителя за выбранную дату уже закрыта"
             : "Нет незакрытых завершённых поездок за выбранную дату" }, 409);
         }
+        if (shiftDate === kgTodayDate() && Number(results?.[2]?.meta?.changes || 0) !== 1)
+          return response({status:"error",message:"Смена сохранена, но не удалось подтвердить снятие водителя с линии. Обновите список."},500);
         const shift = await env.DB.prepare(`SELECT ds.*, d.name AS driver_name
           FROM driver_shifts ds JOIN drivers d ON d.uid=ds.driver_uid WHERE ds.id=?`).bind(shiftId).first();
-        return response({ status: "ok", closed: true, shift });
+        return response({ status: "ok", closed: true, shift, driver_online: shiftDate === kgTodayDate() ? false : undefined });
       }
 
       // Complete, cursor-paginated audit history; never limited by the recent 100-order dashboard.
@@ -1124,6 +1148,8 @@ export default {
           WHERE f.driver_uid=? AND f.completed_at>=? AND f.completed_at<?
             AND NOT EXISTS (SELECT 1 FROM shift_finance_items si WHERE si.order_id=f.order_id)`)
           .bind(auth.user.localId, bounds.start, bounds.end).first();
+        const activeOrder = await env.DB.prepare("SELECT id FROM orders WHERE assigned_driver_uid=? AND status IN ('driver_assigned','arrived') LIMIT 1")
+          .bind(auth.user.localId).first();
         const closed = await env.DB.prepare(`SELECT COUNT(*) AS closed_shift_count,
           COALESCE(SUM(trip_count),0) AS trip_count,
           COALESCE(SUM(gross_earnings_som),0) AS gross_earnings_som,
@@ -1139,7 +1165,7 @@ export default {
         return response({ status: "ok", business_date: businessDate, earnings: {
           completed_trips: Number(open?.trip_count ?? 0) + Number(closed?.trip_count ?? 0),
           unclosed_trip_count:Number(open?.trip_count??0),
-          can_close_shift:Number(open?.trip_count??0)>0&&Number(closed?.closed_shift_count??0)===0,
+          can_close_shift:Number(open?.trip_count??0)>0&&Number(closed?.closed_shift_count??0)===0&&!activeOrder,
           gross_earnings_som: openGross + Number(closed?.gross_earnings_som ?? 0),
           commission_percent: percent,
           driver_share_som: openDriverShare + Number(closed?.driver_share_som ?? 0),
@@ -1402,6 +1428,9 @@ export default {
         const active = await env.DB.prepare("SELECT id FROM orders WHERE assigned_driver_uid=? AND status IN ('driver_assigned','arrived') LIMIT 1")
           .bind(auth.user.localId).first();
         if(active) return response({status:"error",message:"Сначала завершите активный заказ, затем возвращайтесь на линию."},409);
+        const closedShift = await env.DB.prepare("SELECT id FROM driver_shifts WHERE driver_uid=? AND shift_date=?")
+          .bind(auth.user.localId,kgTodayDate()).first();
+        if(closedShift) return response({status:"error",message:"Смена за сегодня уже закрыта. Повторный выход на линию будет доступен завтра."},409);
         await env.DB.prepare("UPDATE drivers SET dispatcher_forced_offline=0,updated_at=unixepoch() WHERE uid=? AND approved=1")
           .bind(auth.user.localId).run();
         return response({status:"ok",return_allowed:true});
@@ -1422,6 +1451,15 @@ export default {
         if ((hasLatitude && (typeof b.latitude !== "number" || !Number.isFinite(b.latitude) || b.latitude < -90 || b.latitude > 90)) ||
             (hasLongitude && (typeof b.longitude !== "number" || !Number.isFinite(b.longitude) || b.longitude < -180 || b.longitude > 180))) {
           return response({ status: "error", message: "Получены неверные координаты GPS" }, 400);
+        }
+        if (b.online === true) {
+          const closedShift = await env.DB.prepare("SELECT id FROM driver_shifts WHERE driver_uid=? AND shift_date=?")
+            .bind(auth.user.localId,kgTodayDate()).first();
+          if (closedShift) {
+            await env.DB.prepare("UPDATE drivers SET online=0,latitude=?,longitude=?,location_updated_at=unixepoch(),updated_at=unixepoch() WHERE uid=? AND approved=1")
+              .bind(b.latitude,b.longitude,auth.user.localId).run();
+            return response({status:"ok",online:false,shift_closed:true,location_updated:true});
+          }
         }
         if (b.online === true && Number(auth.driver.dispatcher_forced_offline) === 1) {
           await env.DB.prepare(`UPDATE drivers SET online=0,latitude=?,longitude=?,
