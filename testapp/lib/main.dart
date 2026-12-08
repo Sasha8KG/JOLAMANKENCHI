@@ -5306,6 +5306,13 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
     final latitude = driver['latitude'];
     final longitude = driver['longitude'];
     final reviewStatus = (driver['review_status'] ?? 'not_submitted').toString();
+    final reviewStatusLabel = reviewStatus == 'pending'
+        ? 'Ожидает решения диспетчера'
+        : reviewStatus == 'approved'
+            ? 'Одобрена'
+            : reviewStatus == 'rejected'
+                ? 'Отклонена'
+                : 'Не отправлена';
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -5315,9 +5322,9 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
             TaxiText('Телефон: ' + (driver['phone'] ?? '—').toString()),
             TaxiText('Автомобиль: ' + (driver['car_model'] ?? '—').toString()),
             TaxiText('Государственный номер: ' + (driver['car_number'] ?? '—').toString()),
-            TaxiText('Статус: ' + (approved ? 'Допущен' : 'Не одобрен')),
+            TaxiText('Допуск к работе: ' + (approved ? 'Включён' : 'Выключен')),
             TaxiText('Линия: ' + (online ? 'На линии' : 'Не на линии')),
-            TaxiText('Проверка документов: ' + reviewStatus),
+            TaxiText('Решение диспетчера: ' + reviewStatusLabel),
             if ((driver['active_order_id'] ?? '').toString().isNotEmpty)
               TaxiText('Активный заказ: ' + driver['active_order_id'].toString()),
             if (latitude is num && longitude is num)
@@ -6457,7 +6464,8 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                         final online = d['online'] == true || d['online'] == 1 || d['online'].toString() == '1';
                         final reviewStatus = (d['review_status'] ?? 'not_submitted').toString();
                         final hasDocs = ['license_url', 'driver_photo_url', 'car_photo_url']
-                            .any((key) => (d[key] ?? '').toString().trim().isNotEmpty);
+                            .any((key) => (d[key] ?? '').toString().trim().isNotEmpty) ||
+                            (d['local_transfer_request_id'] ?? '').toString().trim().isNotEmpty;
                         final approvalLabel = approved ? 'Одобрен' :
                             reviewStatus == 'pending' ? 'Ожидает' :
                             reviewStatus == 'rejected' ? 'Отклонён' : 'Не одобрен';
