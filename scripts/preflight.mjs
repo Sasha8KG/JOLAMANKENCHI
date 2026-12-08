@@ -39,8 +39,8 @@ const storageRules = read('backend/firebase-storage.rules');
 const backendReadme = read('backend/README_RU.md');
 
 check('Backend README tracks the current Worker source revision',
-  worker.includes('WORKER_REVISION = "2026-12-01.1"') &&
-  backendReadme.includes('2026-12-01.1'));
+  worker.includes('WORKER_REVISION = "2026-12-08.1"') &&
+  backendReadme.includes('2026-12-08.1'));
 check('Backend README documents dispatcher approval without mandatory photos',
   backendReadme.includes('Фотографии при регистрации **необязательны**') &&
   backendReadme.includes('не требует наличия трёх файлов'));
@@ -1303,6 +1303,29 @@ check('Temporary GPS errors do not automatically set the driver offline',
 check('Android manifest declares background location and foreground service permissions',
   manifest.includes('android.permission.ACCESS_BACKGROUND_LOCATION') &&
   manifest.includes('android.permission.FOREGROUND_SERVICE'));
+
+check('Driver registration API enforces the same 3-80 character name rule as the form and Worker',
+  worker.includes('name.length < 3 || name.length > 80') &&
+  api.includes('cleanName.length < 3 || cleanName.length > 80') &&
+  api.includes('ФИО (3–80 символов)'));
+check('Optional driver photos are either all omitted or a complete transferable set',
+  registration.includes('files.isNotEmpty && files.length != 3') &&
+  registration.includes('Фотографии необязательны') &&
+  worker.includes('Photos and documents are optional at registration'));
+check('A local photo-save failure does not block a successfully registered driver',
+  registration.includes('failedPhotoLabels.add(photoLabels[i])') &&
+  registration.includes('Диспетчер всё равно может рассмотреть и одобрить заявку без фотографий'));
+check('Driver shift close rejects active trips and takes the driver offline',
+  worker.includes('Нельзя закрыть смену с активной поездкой') &&
+  worker.includes("UPDATE drivers SET online=0,updated_at=unixepoch() WHERE uid=? AND approved=1 AND EXISTS(SELECT 1 FROM driver_shifts WHERE id=?)"));
+check('A driver cannot return online after closing the current-day shift',
+  worker.includes('Смена за сегодня уже закрыта. Повторный выход на линию будет доступен завтра.') &&
+  worker.includes('shift_closed:true'));
+check('Driver earnings hides the close-shift action while a trip is active',
+  worker.includes('can_close_shift:Number(open?.trip_count??0)>0&&Number(closed?.closed_shift_count??0)===0&&!activeOrder'));
+check('Dispatcher cannot close a current-day shift while a driver has an active trip',
+  worker.includes('Нельзя закрыть смену водителя с активной поездкой') &&
+  worker.includes('const activeOrderGuard = shiftDate === kgTodayDate()'));
 
 for (const item of checks) {
   process.stdout.write(`${item.ok ? 'PASS' : 'FAIL'}  ${item.label}\n`);
