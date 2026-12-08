@@ -1,0 +1,102 @@
+name: Deploy Cloudflare Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: "Введите DEPLOY, чтобы опубликовать Worker в рабочем Cloudflare"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-worker-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.event.inputs.confirm_deploy == 'DEPLOY' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate Worker source and project preflight
+        run: |
+          node --check backend/cloudflare-worker/worker.js
+          node scripts/preflight.mjs
+
+      - name: Validate Cloudflare deployment secrets and create temporary config
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
+          CLOUDFLARE_D1_DATABASE_NAME: ${{ secrets.CLOUDFLARE_D1_DATABASE_NAME }}
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_D1_DATABASE_ID CLOUDFLARE_D1_DATABASE_NAME; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Не задан GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const config = {
+            "name": "jol-aman-kenchi-server",
+            "main": path.join(process.env.GITHUB_WORKSPACE, "backend/cloudflare-worker/worker.js"),
+            "compatibility_date": "2026-12-08",
+            "workers_dev": true,
+            "keep_vars": true,
+            "d1_databases": [{
+              "binding": "DB",
+              "database_name": process.env.CLOUDFLARE_D1_DATABASE_NAME,
+              "database_id": process.env.CLOUDFLARE_D1_DATABASE_ID
+            }]
+          };
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP, "wrangler.jsonc"), JSON.stringify(config, null, 2));
+          NODE
+
+      - name: Publish Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy --config "$RUNNER_TEMP/wrangler.jsonc"
+
+      - name: Verify published Worker revision and D1 connection
+        env:
+          WORKER_URL: https://jol-aman-kenchi-server.seshankulov2.workers.dev
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 10); do
+            if curl --fail --silent --show-error "$WORKER_URL/health" -o "$RUNNER_TEMP/worker-health.json"; then
+              if node -e '
+                const fs=require("node:fs");
+                const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+                const ok=d.status==="ok" && d.project==="jol-aman-kenchi" &&
+                  d.worker_revision==="2026-12-08.1" && d.database==="connected";
+                console.log(JSON.stringify({
+                  project:d.project,
+                  worker_revision:d.worker_revision,
+                  database:d.database,
+                  push_configured:d.push_configured
+                }));
+                process.exit(ok?0:1);
+              ' "$RUNNER_TEMP/worker-health.json"; then
+                exit 0
+              fi
+            fi
+            sleep 3
+          done
+          echo "::error::Worker не подтвердил ревизию 2026-12-08.1 и подключение D1."
+          if [ -f "$RUNNER_TEMP/worker-health.json" ]; then cat "$RUNNER_TEMP/worker-health.json"; fi
+          exit 1
