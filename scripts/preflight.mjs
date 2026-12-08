@@ -1246,6 +1246,13 @@ check('Dispatcher driver table keeps a single details button instead of crowding
   app.includes("DataColumn(label: Text('Документы'))") &&
   app.includes("label: const TaxiLocalizedText(russian: 'Подробнее', kyrgyz: 'Кененирээк')") &&
   app.includes("_sectionTitle('Водители таксопарка'"));
+check('Dispatcher document column recognizes photos received by local phone-to-phone transfer',
+  app.includes("(d['local_transfer_request_id'] ?? '').toString().trim().isNotEmpty"));
+check('Dispatcher driver details distinguish work access from the review decision',
+  app.includes("TaxiText('Допуск к работе: ' + (approved ? 'Включён' : 'Выключен'))") &&
+  app.includes("TaxiText('Решение диспетчера: ' + reviewStatusLabel)") &&
+  app.includes("'Ожидает решения диспетчера'"));
+
 check('Dispatcher orders include the registered client name and phone from client profile',
   worker.includes("COALESCE(NULLIF(p.name,''), NULLIF(o.customer_name,''), '') AS customer_name") &&
   worker.includes('LEFT JOIN client_profiles p ON p.uid=o.customer_uid') &&
