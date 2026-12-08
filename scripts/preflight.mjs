@@ -37,6 +37,7 @@ const localization = read('testapp/lib/services/taxi_localization.dart');
 const registration = read('testapp/lib/driver_registration_screen.dart');
 const storageRules = read('backend/firebase-storage.rules');
 const backendReadme = read('backend/README_RU.md');
+const workerDeployWorkflow = read('.github/workflows/deploy-cloudflare-worker.yml');
 
 check('Backend README tracks the current Worker source revision',
   worker.includes('WORKER_REVISION = "2026-12-08.1"') &&
@@ -1344,6 +1345,26 @@ check('Backend README explains shift-close/offline behavior',
 check('Dispatcher cannot close a current-day shift while a driver has an active trip',
   worker.includes('Нельзя закрыть смену водителя с активной поездкой') &&
   worker.includes('const activeOrderGuard = shiftDate === kgTodayDate()'));
+
+
+check('Cloudflare production deployment is manual and requires the exact DEPLOY confirmation',
+  workerDeployWorkflow.includes('workflow_dispatch:') &&
+  workerDeployWorkflow.includes("github.event.inputs.confirm_deploy == 'DEPLOY'") &&
+  !workerDeployWorkflow.includes('on:\\n  push:') &&
+  workerDeployWorkflow.includes('CLOUDFLARE_API_TOKEN') &&
+  workerDeployWorkflow.includes('CLOUDFLARE_ACCOUNT_ID') &&
+  workerDeployWorkflow.includes('CLOUDFLARE_D1_DATABASE_ID') &&
+  workerDeployWorkflow.includes('CLOUDFLARE_D1_DATABASE_NAME'));
+check('Cloudflare deployment binds the existing D1 database and preserves dashboard variables',
+  workerDeployWorkflow.includes('"binding": "DB"') &&
+  workerDeployWorkflow.includes('process.env.CLOUDFLARE_D1_DATABASE_ID') &&
+  workerDeployWorkflow.includes('"keep_vars": true') &&
+  workerDeployWorkflow.includes('worker_revision') &&
+  workerDeployWorkflow.includes('database==="connected"'));
+check('Cloudflare deployment documentation warns against creating a replacement production database or sharing secrets',
+  backendReadme.includes('Не создавайте новую D1-базу') &&
+  backendReadme.includes('Не отправляйте токен, ID и секреты в чат') &&
+  backendReadme.includes('введите ровно `DEPLOY`'));
 
 for (const item of checks) {
   process.stdout.write(`${item.ok ? 'PASS' : 'FAIL'}  ${item.label}\n`);
