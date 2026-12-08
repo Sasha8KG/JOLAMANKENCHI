@@ -1308,9 +1308,11 @@ check('Driver registration API enforces the same 3-80 character name rule as the
   worker.includes('name.length < 3 || name.length > 80') &&
   api.includes('cleanName.length < 3 || cleanName.length > 80') &&
   api.includes('ФИО (3–80 символов)'));
-check('Optional driver photos are either all omitted or a complete transferable set',
+check('Optional driver photos are either all omitted or a complete transferable set, with a clear action',
   registration.includes('files.isNotEmpty && files.length != 3') &&
   registration.includes('Фотографии необязательны') &&
+  registration.includes('void _clearPhoto(String kind)') &&
+  registration.includes("onPressed: _busy ? null : () => _clearPhoto(kind)") &&
   worker.includes('Photos and documents are optional at registration'));
 check('A local photo-save failure does not block a successfully registered driver',
   registration.includes('failedPhotoLabels.add(photoLabels[i])') &&

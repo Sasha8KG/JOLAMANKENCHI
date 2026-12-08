@@ -267,6 +267,15 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
     }
   }
 
+  void _clearPhoto(String kind) {
+    if (_busy) return;
+    setState(() {
+      if (kind == 'license') _license = null;
+      if (kind == 'driver') _driverPhoto = null;
+      if (kind == 'car') _carPhoto = null;
+    });
+  }
+
   Widget _photoTile(String title, XFile? file, String kind) {
     return Card(
       child: ListTile(
@@ -280,13 +289,22 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        trailing: Tooltip(
-          message: file == null ? 'Выбрать фотографию' : 'Заменить фотографию',
-          child: TextButton(
-            onPressed: _busy ? null : () => _pick(kind),
-            child: TaxiText(file == null ? 'Выбрать' : 'Заменить'),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (file != null)
+            IconButton(
+              tooltip: 'Убрать фотографию',
+              visualDensity: VisualDensity.compact,
+              onPressed: _busy ? null : () => _clearPhoto(kind),
+              icon: const Icon(Icons.close, size: 18),
+            ),
+          Tooltip(
+            message: file == null ? 'Выбрать фотографию' : 'Заменить фотографию',
+            child: TextButton(
+              onPressed: _busy ? null : () => _pick(kind),
+              child: TaxiText(file == null ? 'Выбрать' : 'Заменить'),
+            ),
           ),
-        ),
+        ]),
       ),
     );
   }
