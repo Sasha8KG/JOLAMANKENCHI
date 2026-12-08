@@ -1156,7 +1156,8 @@ export default {
             AND active.status IN ('driver_assigned','arrived')
             ORDER BY active.assigned_at DESC LIMIT 1) AS active_order_id,
           docs.license_url, docs.driver_photo_url, docs.car_photo_url, docs.submitted_at AS documents_submitted_at,
-          docs.review_status, docs.rejection_reason, docs.reviewed_at, docs.local_transfer_request_id
+          COALESCE(docs.review_status, CASE WHEN d.approved=1 THEN 'approved' ELSE 'pending' END) AS review_status,
+          docs.rejection_reason, docs.reviewed_at, docs.local_transfer_request_id
           FROM drivers d LEFT JOIN driver_documents docs ON docs.driver_uid=d.uid
           WHERE COALESCE(d.dispatcher_hidden,0)=0
           ORDER BY d.approved ASC, d.name ASC`).all();
