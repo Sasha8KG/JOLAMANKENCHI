@@ -767,6 +767,7 @@ check('Driver review records reviewer identity and timestamp', reviewRoute.inclu
 check('Driver review updates the driver approval state and keeps driver offline', reviewRoute.includes('UPDATE drivers SET approved=?, online=0, updated_at=unixepoch()'));
 check('Legacy approval endpoint cannot bypass document review', approveRoute.includes('docs.review_status !== "approved"'));
 check('Dispatcher driver table displays pending review status', app.includes("reviewStatus == 'pending' ? 'Ожидает'"));
+check('Dispatcher overview shows unreviewed drivers without documents as pending', worker.includes("COALESCE(docs.review_status, CASE WHEN d.approved=1 THEN 'approved' ELSE 'pending' END) AS review_status"));
 check('Dispatcher driver table displays rejected review status', app.includes("reviewStatus == 'rejected' ? 'Отклонён'"));
 check('Driver review screen explains dispatcher-controlled approval and optional photos', app.includes('Диспетчер рассматривает вашу анкету и сам принимает решение об одобрении.') && app.includes('Фотографии необязательны; при необходимости диспетчер запросит их отдельно.'));
 check('Rejected driver can submit replacement photos for another review', app.includes("if (rejected) ...[") && app.includes('_resubmit'));
