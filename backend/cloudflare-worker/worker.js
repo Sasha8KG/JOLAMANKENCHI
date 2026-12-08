@@ -1000,7 +1000,7 @@ export default {
               AND EXISTS(SELECT 1 FROM driver_shifts ds WHERE ds.id=?)
               AND NOT EXISTS(SELECT 1 FROM shift_finance_items si WHERE si.order_id=f.order_id)`)
             .bind(shiftId,auth.user.localId,start,end,shiftId),
-          env.DB.prepare("UPDATE drivers SET online=0,updated_at=unixepoch() WHERE uid=? AND approved=1 AND EXISTS(SELECT 1 FROM driver_shifts WHERE id=?)")
+          env.DB.prepare("UPDATE drivers SET online=0,updated_at=unixepoch() WHERE uid=? AND EXISTS(SELECT 1 FROM driver_shifts WHERE id=?)")
             .bind(auth.user.localId,shiftId)
         ]);
         if(Number(results?.[0]?.meta?.changes||0)!==1){
@@ -1063,7 +1063,7 @@ export default {
             .bind(shiftId, driverUid, start, end, shiftId)
         ];
         if (shiftDate === kgTodayDate()) {
-          closeStatements.push(env.DB.prepare("UPDATE drivers SET online=0,updated_at=unixepoch() WHERE uid=? AND approved=1 AND EXISTS(SELECT 1 FROM driver_shifts WHERE id=?)")
+          closeStatements.push(env.DB.prepare("UPDATE drivers SET online=0,updated_at=unixepoch() WHERE uid=? AND EXISTS(SELECT 1 FROM driver_shifts WHERE id=?)")
             .bind(driverUid,shiftId));
         }
         const results = await env.DB.batch(closeStatements);

@@ -1317,7 +1317,7 @@ check('A local photo-save failure does not block a successfully registered drive
   registration.includes('Диспетчер всё равно может рассмотреть и одобрить заявку без фотографий'));
 check('Driver shift close rejects active trips and takes the driver offline',
   worker.includes('Нельзя закрыть смену с активной поездкой') &&
-  worker.includes("UPDATE drivers SET online=0,updated_at=unixepoch() WHERE uid=? AND approved=1 AND EXISTS(SELECT 1 FROM driver_shifts WHERE id=?)"));
+  worker.includes("UPDATE drivers SET online=0,updated_at=unixepoch() WHERE uid=? AND EXISTS(SELECT 1 FROM driver_shifts WHERE id=?)"));
 check('A driver cannot return online after closing the current-day shift',
   worker.includes('Смена за сегодня уже закрыта. Повторный выход на линию будет доступен завтра.') &&
   worker.includes('shift_closed:true'));
