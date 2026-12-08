@@ -583,8 +583,8 @@ export default {
         // approval, online state and document review consistent on retries.
         const changedWhere = "(name<>? OR phone<>? OR car_model<>? OR car_number<>?)";
         const profileResults = await env.DB.batch([
-          env.DB.prepare(`UPDATE driver_documents SET review_status='rejected',
-            rejection_reason='Данные анкеты изменены. Повторно отправьте анкету на проверку. Фотографии и документы необязательны.',
+          env.DB.prepare(`UPDATE driver_documents SET review_status='pending',
+            rejection_reason=NULL,
             reviewed_at=NULL, reviewed_by=NULL
             WHERE driver_uid=? AND EXISTS (
               SELECT 1 FROM drivers WHERE uid=? AND ${changedWhere}
@@ -615,7 +615,7 @@ export default {
           approved: Number(savedProfile?.approved) === 1,
           review_required: reviewRequired,
           message: profileChanged
-            ? "Данные анкеты изменены. Водитель временно снят с линии до повторной проверки диспетчером."
+            ? "Данные анкеты изменены. Заявка отправлена на повторную проверку диспетчером. Фотографии и документы необязательны."
             : reviewRequired
               ? (documents.rejection_reason || "Документы отклонены. Исправьте замечания и отправьте документы повторно.")
               : "Анкета сохранена. Ожидайте одобрения диспетчера."
