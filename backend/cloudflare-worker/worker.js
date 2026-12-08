@@ -902,11 +902,13 @@ export default {
           env.DB.prepare("DELETE FROM driver_document_transfer_requests WHERE driver_uid=?").bind(uid),
           env.DB.prepare("DELETE FROM driver_documents WHERE driver_uid=?").bind(uid),
           env.DB.prepare("DELETE FROM driver_push_tokens WHERE driver_uid=?").bind(uid),
-          env.DB.prepare("DELETE FROM driver_commission_settings WHERE driver_uid=?").bind(uid),
+          // Keep the commission setting: it is still needed to calculate the
+          // driver's already completed but not-yet-closed trips after hiding the profile.
+          // Closed shift snapshots and trip_finances remain the permanent financial ledger.
           env.DB.prepare("UPDATE radio_floor SET holder_uid=NULL,holder_name=NULL,expires_at=0 WHERE holder_uid=?").bind(uid),
           env.DB.prepare("UPDATE drivers SET phone='',approved=0,online=0,dispatcher_hidden=1,deleted_at=unixepoch(),updated_at=unixepoch() WHERE uid=? AND deleted_at IS NULL AND COALESCE(dispatcher_hidden,0)=0").bind(uid)
         ]);
-        if (Number(results?.[6]?.meta?.changes || 0) !== 1)
+        if (Number(results?.[5]?.meta?.changes || 0) !== 1)
           return response({ status: "error", message: "Данные водителя изменились. Обновите список." }, 409);
         return response({ status: "ok", profile_deleted: true, re_registration_required: true, history_preserved: true });
       }
