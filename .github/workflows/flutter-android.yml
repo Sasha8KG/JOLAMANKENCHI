@@ -28,6 +28,11 @@ jobs:
   verify-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    env:
+      JAK_KEYSTORE_BASE64: ${{ secrets.JAK_KEYSTORE_BASE64 }}
+      JAK_KEYSTORE_PASSWORD: ${{ secrets.JAK_KEYSTORE_PASSWORD }}
+      JAK_KEY_ALIAS: ${{ secrets.JAK_KEY_ALIAS }}
+      JAK_KEY_PASSWORD: ${{ secrets.JAK_KEY_PASSWORD }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -67,7 +72,26 @@ jobs:
       - name: Build debug APK
         working-directory: testapp
         run: flutter build apk --debug
+      - name: Check release-signing secret completeness
+        if: ${{ env.JAK_KEYSTORE_BASE64 != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$JAK_KEYSTORE_PASSWORD" || { echo "Missing JAK_KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$JAK_KEY_ALIAS" || { echo "Missing JAK_KEY_ALIAS"; exit 1; }
+          test -n "$JAK_KEY_PASSWORD" || { echo "Missing JAK_KEY_PASSWORD"; exit 1; }
+      - name: Prepare owner-controlled release keystore
+        if: ${{ env.JAK_KEYSTORE_BASE64 != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/jak-owner-upload-key.jks"
+          printf '%s' "$JAK_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$JAK_KEYSTORE_PASSWORD" -alias "$JAK_KEY_ALIAS" >/dev/null
+          echo "JAK_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
       - name: Create disposable CI-only signing key
+        if: ${{ env.JAK_KEYSTORE_BASE64 == '' }}
         shell: bash
         run: |
           CI_PASS="$(openssl rand -hex 24)"
@@ -84,9 +108,17 @@ jobs:
             -alias ci-validation \
             -keyalg RSA -keysize 2048 -validity 2 \
             -dname "CN=JOL AMAN KENCHI CI VALIDATION ONLY"
-      - name: Build release Android App Bundle (CI validation certificate only)
+      - name: Build release Android App Bundle (validation)
         working-directory: testapp
         run: flutter build appbundle --release
+      - name: Upload owner-signed Play Store AAB
+        if: ${{ env.JAK_KEYSTORE_BASE64 != '' && env.JAK_KEYSTORE_PASSWORD != '' && env.JAK_KEY_ALIAS != '' && env.JAK_KEY_PASSWORD != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: jol-aman-kenchi-play-aab
+          path: testapp/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
