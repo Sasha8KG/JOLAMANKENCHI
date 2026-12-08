@@ -1,7 +1,7 @@
 const FIREBASE_API_KEY = "AIzaSyBh5WG_rXaxBjDHOVPXPmmw8gqBCRubIAM";
 const PROJECT_ID = "jol-aman-kenchi";
 // Increment this marker for each published Worker revision.
-const WORKER_REVISION = "2026-12-08.1";
+const WORKER_REVISION = "2026-12-08.2";
 const DISPATCHER_UID = "AMGNzQEr7GfnisJcr7u4BqcdIvh1";
 
 function response(data, status = 200) {
@@ -123,7 +123,7 @@ function base64Url(value) {
 }
 
 async function createLiveKitToken(env, uid, name, roomName = "jol-aman-kenchi-radio") {
-  const key = env.LIVEKIT_API_KEY;
+  const key = env.LIVEKIT_API_KEY_SECRET || env.LIVEKIT_API_KEY;
   const secret = env.LIVEKIT_API_SECRET;
   if (!key || !secret || !env.LIVEKIT_URL) throw new Error("Голосовая рация ещё не настроена: администратору нужно подключить LiveKit в Cloudflare");
   const now = Math.floor(Date.now() / 1000);
@@ -143,7 +143,7 @@ function num(v) { const n = Number(v); return Number.isFinite(n) ? n : null; }
 
 async function firebaseMessagingAccessToken(env) {
   const email=String(env.FIREBASE_CLIENT_EMAIL||"").trim();
-  const pem=String(env.FIREBASE_PRIVATE_KEY||"").replace(/\\n/g,"\n").trim();
+  const pem=String(env.FIREBASE_PRIVATE_KEY_SECRET||env.FIREBASE_PRIVATE_KEY||"").replace(/\\n/g,"\n").trim();
   if(!email||!pem)return null;
   const now=Math.floor(Date.now()/1000);
   const unsigned=base64Url(JSON.stringify({alg:"RS256",typ:"JWT"}))+"."+base64Url(JSON.stringify({
@@ -163,7 +163,7 @@ async function firebaseMessagingAccessToken(env) {
   return typeof data.access_token==="string"?data.access_token:null;
 }
 async function notifyOnlineDriversOfNewOrder(env,order) {
-  if(!env.FIREBASE_CLIENT_EMAIL||!env.FIREBASE_PRIVATE_KEY)return;
+  if(!env.FIREBASE_CLIENT_EMAIL||!(env.FIREBASE_PRIVATE_KEY_SECRET||env.FIREBASE_PRIVATE_KEY))return;
   // Push delivery is independent of GPS heartbeat freshness. A driver can be
   // online and available while Android temporarily pauses location updates.
   // Assignment eligibility and nearest-driver rules remain enforced elsewhere.
@@ -462,7 +462,7 @@ export default {
       if (url.pathname === "/health" && request.method === "GET") {
         const tables = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all();
         return response({status:"ok",project:PROJECT_ID,worker_revision:WORKER_REVISION,database:"connected",
-          push_configured:!!(env.FIREBASE_CLIENT_EMAIL&&env.FIREBASE_PRIVATE_KEY),tables:tables.results});
+          push_configured:!!(env.FIREBASE_CLIENT_EMAIL&&(env.FIREBASE_PRIVATE_KEY_SECRET||env.FIREBASE_PRIVATE_KEY)),tables:tables.results});
       }
 
       if (url.pathname === "/auth/check" && request.method === "POST") {
