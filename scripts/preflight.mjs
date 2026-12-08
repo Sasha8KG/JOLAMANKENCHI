@@ -1323,6 +1323,9 @@ check('A driver cannot return online after closing the current-day shift',
   worker.includes('shift_closed:true'));
 check('Driver earnings hides the close-shift action while a trip is active',
   worker.includes('can_close_shift:Number(open?.trip_count??0)>0&&Number(closed?.closed_shift_count??0)===0&&!activeOrder'));
+check('Backend README explains shift-close/offline behavior',
+  backendReadme.includes('После закрытия сегодняшней смены водитель автоматически снимается с линии') &&
+  backendReadme.includes('нельзя закрыть, пока у водителя есть активная поездка'));
 check('Dispatcher cannot close a current-day shift while a driver has an active trip',
   worker.includes('Нельзя закрыть смену водителя с активной поездкой') &&
   worker.includes('const activeOrderGuard = shiftDate === kgTodayDate()'));
