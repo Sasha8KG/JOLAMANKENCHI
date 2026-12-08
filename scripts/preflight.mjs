@@ -1111,11 +1111,12 @@ check('Dispatcher can approve a driver even when no document row exists',
 check('Driver approval decision does not depend on document receipt count or file URLs',
   reviewRoute.includes('UPDATE drivers SET approved=?, online=0') &&
   !/files\\.length|documents_received|hasAllDocuments|license_url\\s*&&/.test(reviewRoute));
-check('Driver registration saves each selected photo independently and permits all three to be absent',
-  registration.includes('if (_license != null)') &&
-  registration.includes('if (_driverPhoto != null)') &&
-  registration.includes('if (_carPhoto != null)') &&
-  !/if \\(_license == null\\)|if \\(_driverPhoto == null\\)|if \\(_carPhoto == null\\)/.test(registration));
+check('Driver registration permits no photos and saves a complete optional photo set independently',
+  registration.includes('final photoFiles = <XFile?>[_license, _driverPhoto, _carPhoto]') &&
+  registration.includes('if (photo == null) continue;') &&
+  registration.includes('files.isNotEmpty && files.length != 3') &&
+  registration.includes('failedPhotoLabels.add(photoLabels[i])') &&
+  !/if \(_license == null\)|if \(_driverPhoto == null\)|if \(_carPhoto == null\)/.test(registration));
 check('Driver approval and line controls are available inside the individual driver details window',
   app.includes("label: TaxiText(approved ? 'Отключить допуск' :") &&
   app.includes("reviewStatus == 'approved' ? 'Включить допуск'") &&
