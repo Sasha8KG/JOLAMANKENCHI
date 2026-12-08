@@ -123,7 +123,7 @@ function base64Url(value) {
 }
 
 async function createLiveKitToken(env, uid, name, roomName = "jol-aman-kenchi-radio") {
-  const key = env.LIVEKIT_API_KEY_SECRET || env.LIVEKIT_API_KEY;
+  const key = env.LIVEKIT_API_KEY || env.LIVEKIT_API_KEY_SECRET;
   const secret = env.LIVEKIT_API_SECRET;
   if (!key || !secret || !env.LIVEKIT_URL) throw new Error("Голосовая рация ещё не настроена: администратору нужно подключить LiveKit в Cloudflare");
   const now = Math.floor(Date.now() / 1000);
