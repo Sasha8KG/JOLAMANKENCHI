@@ -40,8 +40,8 @@ const backendReadme = read('backend/README_RU.md');
 const workerDeployWorkflow = read('.github/workflows/deploy-cloudflare-worker.yml');
 
 check('Backend README tracks the current Worker source revision',
-  worker.includes('WORKER_REVISION = "2026-12-08.1"') &&
-  backendReadme.includes('2026-12-08.1'));
+  worker.includes('WORKER_REVISION = "2026-12-08.2"') &&
+  backendReadme.includes('2026-12-08.2'));
 check('Backend README documents dispatcher approval without mandatory photos',
   backendReadme.includes('Фотографии при регистрации **необязательны**') &&
   backendReadme.includes('не требует наличия трёх файлов'));
