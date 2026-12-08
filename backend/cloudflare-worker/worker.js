@@ -584,7 +584,7 @@ export default {
         const changedWhere = "(name<>? OR phone<>? OR car_model<>? OR car_number<>?)";
         const profileResults = await env.DB.batch([
           env.DB.prepare(`UPDATE driver_documents SET review_status='rejected',
-            rejection_reason='Данные анкеты изменены. Повторно отправьте водительское удостоверение, фото водителя и фото автомобиля.',
+            rejection_reason='Данные анкеты изменены. Повторно отправьте анкету на проверку. Фотографии и документы необязательны.',
             reviewed_at=NULL, reviewed_by=NULL
             WHERE driver_uid=? AND EXISTS (
               SELECT 1 FROM drivers WHERE uid=? AND ${changedWhere}
