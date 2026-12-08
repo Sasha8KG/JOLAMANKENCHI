@@ -1269,9 +1269,15 @@ check('Finance payload marks deleted drivers without deleting earnings or closed
   worker.includes('COALESCE(d.dispatcher_hidden,0) AS driver_hidden') &&
   worker.includes('FROM trip_finances f') &&
   worker.includes('FROM driver_shifts ds JOIN drivers d'));
-check('Finance cards hide deleted drivers while totals continue to use preserved ledger rows',
-  app.includes("_earnings.where((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1)") &&
-  app.includes("_closedShifts.where((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1)") &&
+check('Deleted driver finance rows are hidden using both the server flag and the active driver directory',
+  app.includes('bool _isHiddenDriverFinancialRow(Map<String, dynamic> row)') &&
+  app.includes("hiddenText == '1' || hiddenText == 'true'") &&
+  app.includes("driver['uid'] ?? '').toString().trim() == uid") &&
+  app.includes('final visibleEarnings = _earnings.where((row) => !_isHiddenDriverFinancialRow(row)).toList()') &&
+  app.includes('final visibleClosedShifts = _closedShifts.where((row) => !_isHiddenDriverFinancialRow(row)).toList()'));
+check('Deleted drivers disappear from finance cards while historical money remains in fleet totals',
+  app.includes('...visibleEarnings.map((row)') &&
+  app.includes('...visibleClosedShifts.take(15).map((row)') &&
   app.includes("_sumField(_earnings, 'earned_som')") &&
   app.includes("_sumField(closedToday, 'gross_earnings_som')"));
 

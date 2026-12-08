@@ -6165,6 +6165,23 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
     }
   }
 
+  // Deleted drivers are absent from the active driver directory. Use that
+  // authoritative list as a fallback when an older Worker omits driver_hidden
+  // or serializes SQLite's 0/1 flag as a string.
+  bool _isHiddenDriverFinancialRow(Map<String, dynamic> row) {
+    final rawHidden = row['driver_hidden'];
+    final hiddenText = rawHidden?.toString().trim().toLowerCase();
+    if (rawHidden == true || rawHidden == 1 ||
+        hiddenText == '1' || hiddenText == 'true' || hiddenText == 'yes') {
+      return true;
+    }
+    final uid = (row['driver_uid'] ?? row['uid'] ?? '').toString().trim();
+    if (uid.isEmpty) return false;
+    return !_drivers.any(
+      (driver) => (driver['uid'] ?? '').toString().trim() == uid,
+    );
+  }
+
   int _sumField(List<Map<String, dynamic>> rows, String field) =>
       rows.fold<int>(0, (sum, row) => sum + ((row[field] as num?)?.toInt() ?? 0));
 
@@ -6206,6 +6223,10 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
   Widget build(BuildContext context) {
     final activeOrders = _orders.where((o) => o['status'] == 'new').toList();
     final driverAcceptedOrders = _orders.where((o) => o['status'] == 'driver_assigned' && (o['assigned_driver_uid'] ?? '').toString().isNotEmpty).toList();
+    // Keep deleted drivers' amounts in the fleet-wide cash totals, but never
+    // show their individual cards or closed shifts as active driver records.
+    final visibleEarnings = _earnings.where((row) => !_isHiddenDriverFinancialRow(row)).toList();
+    final visibleClosedShifts = _closedShifts.where((row) => !_isHiddenDriverFinancialRow(row)).toList();
     final closedToday = _closedShifts.where((row) => row['shift_date'] == _businessDate).toList();
     final todayGross = _sumField(_earnings, 'earned_som') + _sumField(closedToday, 'gross_earnings_som');
     final todayDriverShare = _sumField(_earnings, 'driver_share_som') + _sumField(closedToday, 'driver_share_som');
@@ -6575,9 +6596,9 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                   ],
                 ))),
                 _sectionTitle('Заработок водителей за сегодня', Icons.account_balance_wallet_outlined),
-                if (!_earnings.any((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1))
+                if (visibleEarnings.isEmpty)
                   const TaxiLocalizedText(russian: 'В базе пока нет водителей.', kyrgyz: 'Базада азырынча айдоочулар жок.'),
-                ..._earnings.where((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1).map((row) {
+                ...visibleEarnings.map((row) {
                   final earned = (row['earned_som'] as num?)?.toInt() ?? 0;
                   final trips = (row['completed_trips'] as num?)?.toInt() ?? 0;
                   final percent = (row['commission_percent'] as num?)?.toInt();
@@ -6607,9 +6628,9 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                   )));
                 }),
                 _sectionTitle('История закрытых смен', Icons.history),
-                if (!_closedShifts.any((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1))
+                if (visibleClosedShifts.isEmpty)
                   const TaxiLocalizedText(russian: 'Закрытых смен пока нет.', kyrgyz: 'Азырынча жабылган сменалар жок.'),
-                ..._closedShifts.where((row) => row['driver_hidden'] != true && row['driver_hidden'] != 1).take(15).map((row) => Card(child: ListTile(
+                ...visibleClosedShifts.take(15).map((row) => Card(child: ListTile(
                   leading: const Icon(Icons.verified, color: Colors.green),
                   title: TaxiText((row['driver_name'] ?? 'Водитель').toString()),
                   subtitle: TaxiText('Дата: ${row['shift_date']} · Поездок: ${row['trip_count']} · Процент водителя: ${row['driver_percent']}%'),
