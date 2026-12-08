@@ -571,12 +571,12 @@ class WorkerApi {
     final cleanCarModel = carModel.trim();
     final cleanCarNumber = carNumber.trim();
     final validPhone = cleanPhone.isNotEmpty;
-    if (cleanName.length < 2 || cleanName.length > 80 || _hasControlCharacters(cleanName) ||
+    if (cleanName.length < 3 || cleanName.length > 80 || _hasControlCharacters(cleanName) ||
         !validPhone ||
         cleanCarModel.length < 2 || cleanCarModel.length > 60 || _hasControlCharacters(cleanCarModel) ||
         cleanCarNumber.length < 2 || cleanCarNumber.length > 20 || _hasControlCharacters(cleanCarNumber)) {
       throw const WorkerApiException(
-        'Проверьте ФИО (2–80 символов), телефон, марку (2–60) и номер автомобиля (2–20).',
+        'Проверьте ФИО (3–80 символов), телефон, марку (2–60) и номер автомобиля (2–20).',
       );
     }
     return _request('/drivers/register', method: 'POST', body: {

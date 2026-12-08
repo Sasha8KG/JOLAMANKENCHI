@@ -112,6 +112,10 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
     const maxPhotoBytes = 8 * 1024 * 1024;
     const maxTotalBytes = 18 * 1024 * 1024;
     final files = [_license, _driverPhoto, _carPhoto].whereType<XFile>().toList();
+    if (files.isNotEmpty && files.length != 3) {
+      _message('Фотографии необязательны. Можно оставить все три поля пустыми или приложить сразу все три, чтобы диспетчер смог получить их с телефона.');
+      return false;
+    }
     var totalBytes = 0;
     for (var i = 0; i < files.length; i++) {
       final size = await files[i].length().timeout(const Duration(seconds: 15));
@@ -194,19 +198,32 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
       if (!mounted) return;
       _ensureActiveAccount(uid);
       _setStage('Сохраняем выбранные фотографии на телефоне…');
-      if (_license != null) {
-        await DriverDocumentStore.persistPickedImage(uid: uid, documentType: 'license', source: _license!);
-      }
-      if (_driverPhoto != null) {
-        await DriverDocumentStore.persistPickedImage(uid: uid, documentType: 'driver_photo', source: _driverPhoto!);
-      }
-      if (_carPhoto != null) {
-        await DriverDocumentStore.persistPickedImage(uid: uid, documentType: 'car_photo', source: _carPhoto!);
+      final photoFiles = <XFile?>[_license, _driverPhoto, _carPhoto];
+      const photoTypes = <String>['license', 'driver_photo', 'car_photo'];
+      const photoLabels = <String>['удостоверение', 'фото водителя', 'фото автомобиля'];
+      final failedPhotoLabels = <String>[];
+      for (var i = 0; i < photoFiles.length; i++) {
+        final photo = photoFiles[i];
+        if (photo == null) continue;
+        try {
+          await DriverDocumentStore.persistPickedImage(
+            uid: uid,
+            documentType: photoTypes[i],
+            source: photo,
+          );
+        } catch (_) {
+          // Photos are optional. A local disk error must not undo the server
+          // registration or leave the newly created Firebase account stranded.
+          failedPhotoLabels.add(photoLabels[i]);
+        }
       }
       _ensureActiveAccount(uid);
 
       await FirebaseService.signOut().timeout(const Duration(seconds: 20));
       if (!mounted) return;
+      if (failedPhotoLabels.isNotEmpty) {
+        _message('Анкета отправлена. Не удалось сохранить: ${failedPhotoLabels.join(', ')}. Диспетчер всё равно может рассмотреть и одобрить заявку без фотографий.');
+      }
       registrationRoutePopped = true;
       Navigator.of(context).pop(true);
     } on TimeoutException {
@@ -398,7 +415,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                 _photoTile('Фото автомобиля', _carPhoto, 'car'),
                 const SizedBox(height: 8),
                 const TaxiText(
-                  'Фотографии можно приложить сейчас или позже. Регистрация доступна и без фотографий. Перед одобрением диспетчер запросит три документа с телефона водителя. До одобрения заявки приём заказов недоступен.',
+                  'Фотографии можно не прикладывать. Если прикладываете, выберите сразу все три; регистрация доступна и без фотографий. Диспетчер сможет запросить их с телефона водителя. До одобрения заявки приём заказов недоступен.',
                   style: TextStyle(color: Colors.black54, fontSize: 12),
                 ),
                 const SizedBox(height: 18),

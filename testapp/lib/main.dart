@@ -3807,6 +3807,8 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
     try{
       final result=await WorkerApi.closeOwnDriverShift();
       final shift=Map<String,dynamic>.from(result['shift'] as Map? ?? {});
+      final driver=TaxiParkState.currentLoggedInDriver;
+      if(driver!=null) await _applyShiftClosedOffline(driver);
       await _loadDriverEarnings();
       if(mounted)_showLocationMessage('Смена закрыта. Вам: ${shift['driver_share_som']??0} сом; таксопарку: ${shift['park_share_som']??0} сом.');
     }catch(error){
@@ -4261,6 +4263,19 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
     );
   }
 
+  Future<void> _applyShiftClosedOffline(DriverModel driver) async {
+    _driverWantsOnline = false;
+    _locationRetryTimer?.cancel();
+    _locationRetryTimer = null;
+    final subscription = _positionSubscription;
+    _positionSubscription = null;
+    if (subscription != null) unawaited(subscription.cancel());
+    _stopLocationHeartbeat();
+    driver.isOnline = false;
+    await _saveDriverLinePreference(driver.id, false);
+    _setDriverGpsReady(false);
+  }
+
   Future<bool> _publishDriverLocation(DriverModel driver) async {
     // Serialize GPS stream updates and heartbeat publications. A heartbeat
     // must wait for an earlier request instead of mistaking it for a failure.
@@ -4284,6 +4299,10 @@ class _DriverMapScreenState extends State<DriverMapScreen> with WidgetsBindingOb
         latitude: point.latitude,
         longitude: point.longitude,
       );
+      if (result['shift_closed'] == true) {
+        await _applyShiftClosedOffline(driver);
+        return true;
+      }
       if (result['dispatcher_forced_offline'] == true) {
         _dispatcherForcedOffline = true;
         driver.isOnline = false;
