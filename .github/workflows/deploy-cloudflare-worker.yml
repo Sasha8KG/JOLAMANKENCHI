@@ -73,7 +73,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set +e
-          npx --yes wrangler@4 deploy --config "$RUNNER_TEMP/wrangler.jsonc" --log-level error > "$RUNNER_TEMP/wrangler-deploy.log" 2>&1
+          npx --yes wrangler@4 deploy --config "$RUNNER_TEMP/wrangler.jsonc" > "$RUNNER_TEMP/wrangler-deploy.log" 2>&1
           deploy_status=$?
           set -e
           if [ "$deploy_status" -ne 0 ]; then
