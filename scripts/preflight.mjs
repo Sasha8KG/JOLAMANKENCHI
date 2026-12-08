@@ -720,17 +720,29 @@ check('Transfer protocol caps packets at 14 KiB', transferProtocol.includes('max
 check('Transfer protocol validates request, driver, document and chunk sequence', transferProtocol.includes('_identity(requestId, driverUid, documentType)') && transferProtocol.includes('chunkCountFor(total)'));
 check('Transfer protocol validates payload size and SHA-256 format', transferProtocol.includes('_sha.hasMatch(digest)') && transferProtocol.includes('payload.length != expected'));
 check('Transfer protocol supports chunk acknowledgements', transferProtocol.includes('encodeAck') && transferProtocol.includes('decodeAck'));
-check('Driver registration stores selected originals locally before cloud upload', registration.includes("uid: 'pending-registration'") && registration.includes("uid: uid, documentType: 'license'"));
+check('Driver registration stores selected originals locally under the authenticated UID',
+  registration.includes('final uid = user.uid;') &&
+  registration.includes('await DriverDocumentStore.persistPickedImage(') &&
+  registration.includes('uid: uid,') &&
+  !registration.includes("uid: 'pending-registration'"));
 check('Driver review screen restores local documents on entry', app.includes('_restoreLocalDocuments()') && app.includes('DriverDocumentStore.find'));
 // Driver registration and local phone-to-phone document transfer regression checks.
 check('Driver registration photos are optional', registration.includes('whereType<XFile>()') && !registration.includes('_license == null || _driverPhoto == null || _carPhoto == null'));
 check('Driver registration does not depend on Firebase Storage', !registration.includes('firebase_storage') && !registration.includes('FirebaseStorage') && !registration.includes('_upload('));
-check('Selected registration photos are saved locally under the authenticated driver UID', registration.includes('DriverDocumentStore.persistPickedImage(uid: uid') && registration.includes('documentType:'));
-check('Optional selected photos are individually saved only when present', registration.includes('if (_license != null)') && registration.includes('if (_driverPhoto != null)') && registration.includes('if (_carPhoto != null)'));
+check('Selected registration photos are saved locally under the authenticated driver UID',
+  registration.includes('final photoFiles = <XFile?>[_license, _driverPhoto, _carPhoto]') &&
+  registration.includes('documentType: photoTypes[i]') &&
+  registration.includes('uid: uid,'));
+check('Optional selected photos are saved only when present and storage errors remain non-blocking',
+  registration.includes('if (photo == null) continue;') &&
+  registration.includes('failedPhotoLabels.add(photoLabels[i])'));
 check('Selected local photos remain bounded to 8 MB each and 18 MB total', registration.includes('size > maxPhotoBytes') && registration.includes('totalBytes > maxTotalBytes'));
 check('Registration never silently signs into an existing Firebase account', registration.includes("e.code == 'email-already-in-use'") && registration.includes('Этот номер уже зарегистрирован') && !registration.includes('FirebaseService.signInWithPhone(phone: phone, password: password)'));
-check('Driver profile is saved before optional local photos', registration.includes('await WorkerApi.registerDriver(') && registration.indexOf('await WorkerApi.registerDriver(') < registration.indexOf('DriverDocumentStore.persistPickedImage(uid: uid'));
-check('Registration signs out after optional local photo persistence', containsInOrder(registration, ['if (_license != null)', 'if (_driverPhoto != null)', 'if (_carPhoto != null)', 'await FirebaseService.signOut()']));
+check('Driver profile is saved before optional local photos',
+  registration.includes('await WorkerApi.registerDriver(') &&
+  registration.indexOf('await WorkerApi.registerDriver(') < registration.indexOf('await DriverDocumentStore.persistPickedImage('));
+check('Registration signs out after optional local photo persistence',
+  containsInOrder(registration, ['for (var i = 0; i < photoFiles.length; i++)', 'if (photo == null) continue;', 'await DriverDocumentStore.persistPickedImage(', 'await FirebaseService.signOut()']));
 check('Rejected driver resubmission saves photos locally and uses the local review endpoint', app.includes('await WorkerApi.resubmitDriverDocuments()') && app.includes('DriverDocumentStore.persistPickedImage(') && !app.includes('await WorkerApi.saveDriverDocuments('));
 check('Worker reopens rejected document review without Firebase Storage paths', worker.includes('url.pathname === "/drivers/documents/resubmit"') && worker.includes("local_transfer_request_id=NULL"));
 check('Dispatcher approval is not blocked by missing or unreceived photos', worker.includes('Photos and documents are optional at registration') && !worker.includes('const hasAllDocuments = hasNewLocalDocuments') && !worker.includes('Сервер пока не подтвердил получение всех трёх документов'));
