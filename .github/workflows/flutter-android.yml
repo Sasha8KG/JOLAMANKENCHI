@@ -88,7 +88,7 @@ jobs:
           KEYSTORE_PATH="$RUNNER_TEMP/jak-owner-upload-key.jks"
           # Windows certutil -encode wraps Base64 in CERTIFICATE boundary lines.
           # Remove those lines and all whitespace before decoding the original JKS bytes.
-          KEYSTORE_BASE64_CLEAN="$(printf '%s' "$JAK_KEYSTORE_BASE64" | tr -d '\r\n\t ' | sed 's/-----BEGIN CERTIFICATE-----//g; s/-----END CERTIFICATE-----//g')"
+          KEYSTORE_BASE64_CLEAN="$(printf '%s' "$JAK_KEYSTORE_BASE64" | sed '/^-----BEGIN CERTIFICATE-----$/d; /^-----END CERTIFICATE-----$/d' | tr -d '\r\n\t ')"
           printf '%s' "$KEYSTORE_BASE64_CLEAN" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
           keytool -list -keystore "$KEYSTORE_PATH" -storepass "$JAK_KEYSTORE_PASSWORD" -alias "$JAK_KEY_ALIAS" >/dev/null
