@@ -16,7 +16,7 @@
     <application
         android:label="«Жол Аман Кенчи» Такси"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@drawable/ic_launcher_kyrgyz">
         <activity
             android:name=".MainActivity"
             android:exported="true"
