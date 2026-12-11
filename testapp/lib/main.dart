@@ -1881,7 +1881,12 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
             const Icon(Icons.account_circle, size: 80, color: Colors.amber),
             const SizedBox(height: 20),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, padding: const EdgeInsets.symmetric(vertical: 16)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.amber,
+                foregroundColor: const Color(0xFF171717),
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                minimumSize: const Size.fromHeight(58),
+              ),
               onPressed: () => _showLoginDialog(context),
               child: const TaxiLocalizedText(russian: 'Войти в аккаунт', kyrgyz: 'Аккаунтка кирүү',
                 style: TextStyle(fontWeight: FontWeight.bold)),
@@ -2697,6 +2702,7 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
       body: Column(
         children: [
           Expanded(
+            flex: 6,
             child: Stack(
               children: [
                 FlutterMap(
@@ -2840,6 +2846,12 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
               ],
             ),
           ),
+          Expanded(
+            flex: 5,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(context).padding.bottom + 12),
+              child: Column(
+                children: [
           if (order?.assignedDriver != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -3022,6 +3034,10 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
                     ],
                   )
                 : _buildOrderStatus(order),
+          ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
