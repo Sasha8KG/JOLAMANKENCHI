@@ -1180,7 +1180,11 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const TaxiLocalizedText(russian: 'Отмена', kyrgyz: 'Жокко чыгаруу')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.amber,
+              foregroundColor: const Color(0xFF171717),
+              minimumSize: const Size(104, 48),
+            ),
             onPressed: () async {
               final phone = phoneController.text.trim();
               final password = passwordController.text;
@@ -1204,7 +1208,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: TaxiText(e.toString())));
               }
             },
-            child: const TaxiLocalizedText(russian: 'Войти', kyrgyz: 'Кирүү'),
+            child: const TaxiLocalizedText(russian: 'Войти', kyrgyz: 'Кирүү',
+              style: TextStyle(color: Color(0xFF171717), fontWeight: FontWeight.w900)),
           ),
         ],
       ),
@@ -2702,7 +2707,7 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
       body: Column(
         children: [
           Expanded(
-            flex: 6,
+            flex: 5,
             child: Stack(
               children: [
                 FlutterMap(
@@ -2847,9 +2852,14 @@ class _ClientMapScreenState extends State<ClientMapScreen> with WidgetsBindingOb
             ),
           ),
           Expanded(
-            flex: 5,
+            flex: 7,
             child: SingleChildScrollView(
-              padding: EdgeInsets.only(bottom: MediaQuery.of(context).padding.bottom + 12),
+              physics: const ClampingScrollPhysics(),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewInsets.bottom +
+                    MediaQuery.of(context).viewPadding.bottom + 24,
+              ),
               child: Column(
                 children: [
           if (order?.assignedDriver != null)
