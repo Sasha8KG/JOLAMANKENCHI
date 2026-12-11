@@ -1672,7 +1672,11 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
           TextButton(
               onPressed: () => Navigator.pop(ctx), child: const TaxiLocalizedText(russian: 'Отмена', kyrgyz: 'Жокко чыгаруу')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.amber),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.amber,
+              foregroundColor: const Color(0xFF171717),
+              minimumSize: const Size(104, 48),
+            ),
             onPressed: () async {
               final phone = phoneController.text.trim();
               final password = pinController.text;
@@ -1747,7 +1751,8 @@ class _ClientAuthScreenState extends State<ClientAuthScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: TaxiText('Не удалось войти: $e')));
               }
             },
-            child: const TaxiLocalizedText(russian: 'Войти', kyrgyz: 'Кирүү'),
+            child: const TaxiLocalizedText(russian: 'Войти', kyrgyz: 'Кирүү',
+              style: TextStyle(color: Color(0xFF171717), fontWeight: FontWeight.w900)),
           ),
         ],
       ),
